@@ -1,16 +1,24 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { crearClub, listarClubs } from "../../services/adminService";
+import { crearClub, eliminarClub, listarClubs, obtenerDashboard } from "../../services/adminService";
 import AdminPanelPage from "./AdminPanelPage";
 
 jest.mock("../../services/adminService", () => ({
   listarClubs: jest.fn(),
   crearClub: jest.fn(),
+  eliminarClub: jest.fn(),
+  obtenerDashboard: jest.fn(),
 }));
+
+beforeEach(() => {
+  obtenerDashboard.mockResolvedValue({ clubes: 2, pistas: 5, reservas: 8, usuarios: 4 });
+});
 
 test("avisa de una URL rota antes de permitir guardar el club", async () => {
   listarClubs.mockResolvedValue([]);
   crearClub.mockResolvedValue({});
   render(<AdminPanelPage />);
+  expect(await screen.findByText("8")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Clubes" }));
 
   const campoUrl = screen.getByLabelText("URL de la imagen del club");
   const formulario = within(campoUrl.form);
@@ -35,4 +43,21 @@ test("avisa de una URL rota antes de permitir guardar el club", async () => {
     telefonoClub: "600000000",
     imagenClub: "https://example.com/rota.jpg",
   });
+});
+
+test("pide confirmación antes de eliminar un club y actualiza el listado", async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
+  listarClubs.mockResolvedValueOnce([{ idClub: "club1", nombreClub: "Club Central" }]).mockResolvedValueOnce([]);
+  eliminarClub.mockResolvedValue(undefined);
+  render(<AdminPanelPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Clubes" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Eliminar Club Central" }));
+
+  const dialogo = screen.getByRole("dialog", { name: "¿Eliminar club?" });
+  expect(eliminarClub).not.toHaveBeenCalled();
+  fireEvent.click(within(dialogo).getByRole("button", { name: "Confirmar eliminación" }));
+  expect(await screen.findByText("Club eliminado.")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Todavía no hay clubes" })).toBeInTheDocument();
+  expect(eliminarClub).toHaveBeenCalledWith("club1");
 });

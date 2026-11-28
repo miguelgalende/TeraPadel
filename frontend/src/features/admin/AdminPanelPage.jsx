@@ -1,301 +1,279 @@
-import React, { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button";
+import { Card } from "../../components/ui/Card";
+import { EmptyState } from "../../components/ui/EmptyState";
 import { ImagenConFallback } from "../../components/ui/ImagenConFallback";
-import { Input } from "../../components/ui/Input";
-import { VistaPreviaImagen } from "../../components/ui/VistaPreviaImagen";
+import { Modal } from "../../components/ui/Modal";
+import { Skeleton } from "../../components/ui/Skeleton";
+import { Toast } from "../../components/ui/Toast";
 import {
-  listarClubs,
-  crearClub,
-  eliminarClub,
-  listarPistasDeClub,
-  crearPista,
-  eliminarPista,
+  crearClub, crearPista, eliminarClub, eliminarPista,
+  listarClubs, listarPistasDeClub, obtenerDashboard,
 } from "../../services/adminService";
+import FormularioCatalogo from "./FormularioCatalogo";
 
-export default function AdminPanelPage() {
-  const [clubs, setClubs] = useState([]);
-  const [pistas, setPistas] = useState([]);
-  const [clubSeleccionado, setClubSeleccionado] = useState(null);
-  const [estadoImagenClub, setEstadoImagenClub] = useState("");
-  const [estadoImagenPista, setEstadoImagenPista] = useState("");
+const secciones = [["resumen", "Resumen"], ["clubes", "Clubes"], ["pistas", "Pistas"]];
+const indicadores = [["clubes", "Clubes"], ["pistas", "Pistas"], ["reservas", "Reservas"], ["usuarios", "Usuarios"]];
+const numeros = new Intl.NumberFormat("es-ES");
 
-  const [clubData, setClubData] = useState({
-    nombreClub: "",
-    direccionClub: "",
-    telefonoClub: "",
-    imagenClub: "",
-  });
-
-  const [pistaData, setPistaData] = useState({
-    nombrePista: "",
-    idClub: "",
-    imagenPista: "",
-  });
+function useConsulta(cargar, activa = true) {
+  const [consulta, setConsulta] = useState({ datos: null, estado: "cargando" });
+  const [intento, setIntento] = useState(0);
 
   useEffect(() => {
-    cargarClubs();
-  }, []);
-
-  const cargarClubs = async () => {
-    setClubs(await listarClubs());
-  };
-
-  const seleccionarClub = (club) => {
-    setClubSeleccionado(club);
-    cargarPistas(club.idClub);
-  };
-
-  const handleCrearClub = async (e) => {
-    e.preventDefault();
-    if (estadoImagenClub === "cargando") return;
-    if (
-      !clubData.nombreClub.trim() ||
-      !clubData.direccionClub.trim() ||
-      !clubData.telefonoClub.trim() ||
-      !clubData.imagenClub.trim()
-    ) {
-      alert("Por favor, completa todos los campos antes de crear el club.");
-      return;
+    if (!activa) return;
+    let vigente = true;
+    async function consultar() {
+      try {
+        const datos = await cargar();
+        if (datos == null) throw new Error("Respuesta vacía.");
+        if (vigente) setConsulta({ datos, estado: "lista" });
+      } catch {
+        if (vigente) setConsulta({ datos: null, estado: "error" });
+      }
     }
-    await crearClub(clubData);
-    setEstadoImagenClub("");
-    setClubData({
-      nombreClub: "",
-      direccionClub: "",
-      telefonoClub: "",
-      imagenClub: "",
-    });
-    cargarClubs();
-  };
+    consultar();
+    return () => { vigente = false; };
+  }, [cargar, activa, intento]);
 
-  const cargarPistas = async (idClub) => {
-    setPistas(await listarPistasDeClub(idClub));
-  };
+  function recargar() {
+    setConsulta({ datos: null, estado: "cargando" });
+    setIntento((actual) => actual + 1);
+  }
 
-  const handleCrearPista = async (e) => {
-    e.preventDefault();
-    if (estadoImagenPista === "cargando") return;
-    if (
-      !pistaData.nombrePista.trim() ||
-      !pistaData.idClub.trim() ||
-      !pistaData.imagenPista.trim()
-    ) {
-      alert("Por favor, completa todos los campos antes de crear la pista.");
-      return;
-    }
-    await crearPista(pistaData);
-    setEstadoImagenPista("");
-    setPistaData({ nombrePista: "", idClub: "", imagenPista: "" });
-    cargarPistas(pistaData.idClub);
-  };
+  return { ...consulta, recargar };
+}
 
-  const borrarClub = async (id) => {
-    if (!window.confirm("¿Seguro que quieres eliminar este club?")) return;
+function ResultadoConsulta({ consulta, nombre, children }) {
+  if (consulta.estado === "error") {
+    return (
+      <Card className="space-y-3 p-5">
+        <p role="alert" className="text-error">No se pudo cargar {nombre}.</p>
+        <Button variant="secondary" onClick={consulta.recargar}>Reintentar</Button>
+      </Card>
+    );
+  }
+  if (consulta.estado === "cargando") {
+    return (
+      <div role="status" className="space-y-3">
+        <span className="sr-only">Cargando {nombre}…</span>
+        <Skeleton className="h-20" />
+        <Skeleton className="h-20" />
+      </div>
+    );
+  }
+  return children(consulta.datos);
+}
 
-    try {
-      await eliminarClub(id);
-      setClubs((prev) => prev.filter((club) => club.idClub !== id));
-    } catch (err) {
-      console.error("Error eliminando club:", err);
-      alert("No se pudo eliminar el club");
-    }
-  };
+function Resumen({ consulta }) {
+  return (
+    <ResultadoConsulta consulta={consulta} nombre="el resumen">
+      {(datos) => (
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {indicadores.map(([campo, etiqueta]) => (
+            <Card key={campo} className="border border-slate-200 p-4 sm:p-5">
+              <dt className="text-sm font-semibold text-secundario">{etiqueta}</dt>
+              <dd className="mt-2 break-words font-display text-4xl font-bold tabular-nums">{Number.isFinite(datos[campo]) ? numeros.format(datos[campo]) : "—"}</dd>
+            </Card>
+          ))}
+        </dl>
+      )}
+    </ResultadoConsulta>
+  );
+}
 
-  const borrarPista = async (id) => {
-    if (!window.confirm("¿Seguro que quieres eliminar esta pista?")) return;
+function ElementoCatalogo({ nombre, imagen, detalle, gestionar, solicitarEliminar }) {
+  return (
+    <Card as="li" className="flex flex-wrap items-center gap-3 border border-slate-200 p-3 sm:p-4">
+      <ImagenConFallback src={imagen} nombre={nombre} className="aspect-square w-14 shrink-0 rounded-control sm:w-16" />
+      <div className="min-w-0 flex-1">
+        <h3 className="break-words text-2xl font-bold">{nombre}</h3>
+        {detalle && <p className="break-words text-sm text-secundario">{detalle}</p>}
+      </div>
+      <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+        {gestionar && <Button variant="secondary" onClick={gestionar}>Gestionar pistas</Button>}
+        <Button variant="ghost" className="text-error" aria-label={"Eliminar " + nombre} onClick={solicitarEliminar}>Eliminar</Button>
+      </div>
+    </Card>
+  );
+}
 
-    try {
-      await eliminarPista(id);
-      setPistas((prev) => prev.filter((pista) => pista.idPista !== id));
-    } catch (err) {
-      console.error("Error eliminando pista:", err);
-      alert("No se pudo eliminar la pista");
-    }
-  };
+const columnas = "grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]";
+
+function Clubes({ consulta, cambiarClub, confirmar, actualizado }) {
+  return (
+    <div className={columnas}>
+      <section aria-labelledby="listado-clubes">
+        <h2 id="listado-clubes" className="mb-4 text-3xl font-bold">Clubes registrados</h2>
+        <ResultadoConsulta consulta={consulta} nombre="el listado de clubes">
+          {(clubes) => clubes.length ? (
+            <ul className="space-y-3">
+              {clubes.map((club) => (
+                <ElementoCatalogo
+                  key={club.idClub}
+                  nombre={club.nombreClub}
+                  imagen={club.imagenClub}
+                  detalle={club.direccionClub}
+                  gestionar={() => cambiarClub(club.idClub)}
+                  solicitarEliminar={() => confirmar({
+                    tipo: "club", nombre: club.nombreClub,
+                    ejecutar: () => eliminarClub(club.idClub),
+                    actualizar: () => actualizado("Club eliminado.", club.idClub),
+                  })}
+                />
+              ))}
+            </ul>
+          ) : <EmptyState title="Todavía no hay clubes" />}
+        </ResultadoConsulta>
+      </section>
+      <FormularioCatalogo tipo="club" guardar={crearClub} onSuccess={() => actualizado("Club creado.")} />
+    </div>
+  );
+}
+
+function PistasClub({ idClub, confirmar, actualizado }) {
+  const cargar = useCallback(() => listarPistasDeClub(idClub), [idClub]);
+  const consulta = useConsulta(cargar);
+
+  function actualizar(mensaje) {
+    consulta.recargar();
+    actualizado(mensaje);
+  }
 
   return (
-    <div className="container mx-auto pt-40 px-4 py-8">
-      <h1 className="text-2xl font-bold mb-6">Administración</h1>
-
-      {/* Crear club */}
-      <div className="bg-white shadow p-6 rounded mb-10">
-        <h2 className="text-xl font-semibold mb-4">Crear Club</h2>
-
-        <form onSubmit={handleCrearClub} className="flex gap-3 flex-col">
-          <input
-            placeholder="Nombre del club"
-            className="border p-2 rounded"
-            value={clubData.nombreClub}
-            onChange={(e) =>
-              setClubData({ ...clubData, nombreClub: e.target.value })
-            }
-          />
-
-          <input
-            placeholder="Dirección"
-            className="border p-2 rounded"
-            value={clubData.direccionClub}
-            onChange={(e) =>
-              setClubData({ ...clubData, direccionClub: e.target.value })
-            }
-          />
-
-          <input
-            placeholder="Teléfono"
-            className="border p-2 rounded"
-            value={clubData.telefonoClub}
-            onChange={(e) =>
-              setClubData({ ...clubData, telefonoClub: e.target.value })
-            }
-          />
-
-          <Input
-            label="URL de la imagen del club"
-            aria-describedby="estado-imagen-club"
-            value={clubData.imagenClub}
-            onChange={(e) => {
-              const url = e.target.value;
-              if (url.trim() !== clubData.imagenClub.trim()) {
-                setEstadoImagenClub(url.trim() ? "cargando" : "");
-              }
-              setClubData({ ...clubData, imagenClub: url });
-            }}
-          />
-          <VistaPreviaImagen
-            url={clubData.imagenClub}
-            nombre={clubData.nombreClub}
-            estado={estadoImagenClub}
-            onStatusChange={setEstadoImagenClub}
-            mensajeId="estado-imagen-club"
-          />
-          <Button type="submit" disabled={estadoImagenClub === "cargando"}>
-            Crear club
-          </Button>
-        </form>
-      </div>
-
-      {/* Lista de clubes */}
-      <div className="bg-white shadow p-6 rounded mb-10">
-        <h2 className="text-xl font-bold mb-3">Clubes registrados</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-10">
-          {clubs.map((club) => (
-            <div
-              key={club.idClub}
-              className="bg-white rounded shadow cursor-pointer overflow-hidden hover:shadow-lg transition"
-            >
-              {/* Imagen */}
-              <ImagenConFallback
-                src={club.imagenClub}
-                nombre={club.nombreClub}
-                className="aspect-video w-full"
-              />
-
-              <div className="p-4">
-                <h3 className="font-semibold text-lg">{club.nombreClub}</h3>
-                <p className="text-gray-500 text-sm">{club.direccionClub}</p>
-
-                <div className="flex gap-3 mt-3">
-                  <button
-                    className="bg-marca text-white px-3 py-2 rounded  hover:bg-lima-hover  hover:text-black transition-colors"
-                    onClick={() => seleccionarClub(club)}
-                  >
-                    Ver pistas
-                  </button>
-
-                  <button
-                    className="bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700"
-                    onClick={() => borrarClub(club.idClub)}
-                  >
-                    Eliminar
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-      {/* Pistas del club */}
-      {clubSeleccionado && (
-        <div className="bg-white shadow p-6 rounded mb-10">
-          <div>
-            <h2 className="text-xl font-semibold mb-4">
-              Pistas de {clubSeleccionado.nombreClub}
-            </h2>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div className={columnas}>
+      <section aria-labelledby="listado-pistas">
+        <h2 id="listado-pistas" className="mb-4 text-3xl font-bold">Pistas del club</h2>
+        <ResultadoConsulta consulta={consulta} nombre="el listado de pistas">
+          {(pistas) => pistas.length ? (
+            <ul className="space-y-3">
               {pistas.map((pista) => (
-                <div
+                <ElementoCatalogo
                   key={pista.idPista}
-                  className="bg-white p-3 rounded shadow flex flex-col"
-                >
-                  <ImagenConFallback
-                    src={pista.imagenPista}
-                    nombre={pista.nombrePista}
-                    className="mb-3 aspect-video w-full rounded-control"
-                  />
-
-                  <p className="font-semibold text-center mb-3">
-                    {pista.nombrePista}
-                  </p>
-
-                  <button
-                    className="bg-red-600 text-white px-3 py-1 rounded mt-auto w-full hover:bg-red-700"
-                    onClick={() => borrarPista(pista.idPista)}
-                  >
-                    Eliminar
-                  </button>
-                </div>
+                  nombre={pista.nombrePista}
+                  imagen={pista.imagenPista}
+                  solicitarEliminar={() => confirmar({
+                    tipo: "pista", nombre: pista.nombrePista,
+                    ejecutar: () => eliminarPista(pista.idPista),
+                    actualizar: () => actualizar("Pista eliminada."),
+                  })}
+                />
               ))}
-            </div>
-          </div>
-
-          {/* Crear pista */}
-          <div className="bg-white shadow p-6 rounded mt-6">
-            <h3 className="text-lg font-semibold mb-2">Crear Pista</h3>
-            <form onSubmit={handleCrearPista} className="flex flex-col gap-3">
-              <input
-                placeholder="Nombre de la pista"
-                className="border p-2 rounded"
-                value={pistaData.nombrePista}
-                onChange={(e) =>
-                  setPistaData({
-                    ...pistaData,
-                    nombrePista: e.target.value,
-                    idClub: clubSeleccionado.idClub,
-                  })
-                }
-              />
-
-              <Input
-                label="URL de la imagen de la pista"
-                aria-describedby="estado-imagen-pista"
-                value={pistaData.imagenPista}
-                onChange={(e) => {
-                  const url = e.target.value;
-                  if (url.trim() !== pistaData.imagenPista.trim()) {
-                    setEstadoImagenPista(url.trim() ? "cargando" : "");
-                  }
-                  setPistaData({
-                    ...pistaData,
-                    imagenPista: url,
-                    idClub: clubSeleccionado.idClub,
-                  });
-                }}
-              />
-              <VistaPreviaImagen
-                url={pistaData.imagenPista}
-                nombre={pistaData.nombrePista}
-                estado={estadoImagenPista}
-                onStatusChange={setEstadoImagenPista}
-                mensajeId="estado-imagen-pista"
-              />
-              <Button type="submit" disabled={estadoImagenPista === "cargando"}>
-                Crear pista
-              </Button>
-            </form>
-          </div>
-        </div>
-      )}
+            </ul>
+          ) : <EmptyState title="Este club todavía no tiene pistas" />}
+        </ResultadoConsulta>
+      </section>
+      <FormularioCatalogo
+        tipo="pista"
+        guardar={(datos) => crearPista({ ...datos, idClub })}
+        onSuccess={() => actualizar("Pista creada.")}
+      />
     </div>
+  );
+}
+
+export default function AdminPanelPage() {
+  const [seccion, setSeccion] = useState("resumen");
+  const [idClub, setIdClub] = useState("");
+  const [objetivo, setObjetivo] = useState(null);
+  const [eliminando, setEliminando] = useState(false);
+  const [errorEliminar, setErrorEliminar] = useState("");
+  const [aviso, setAviso] = useState(null);
+  const titulo = useRef(null);
+  const dashboard = useConsulta(obtenerDashboard);
+  const clubes = useConsulta(listarClubs, seccion !== "resumen");
+
+  function cambiarSeccion(destino) {
+    setSeccion(destino);
+    setAviso(null);
+  }
+
+  function gestionarPistas(club) {
+    setIdClub(club);
+    cambiarSeccion("pistas");
+  }
+
+  function actualizar(mensaje, clubEliminado) {
+    dashboard.recargar();
+    if (seccion === "clubes") clubes.recargar();
+    if (clubEliminado === idClub) setIdClub("");
+    setAviso({ mensaje });
+  }
+
+  function confirmar(datos) {
+    setAviso(null);
+    setErrorEliminar("");
+    setObjetivo(datos);
+  }
+
+  async function eliminar() {
+    if (!objetivo || eliminando) return;
+    setEliminando(true);
+    setErrorEliminar("");
+    try {
+      await objetivo.ejecutar();
+      objetivo.actualizar();
+      setObjetivo(null);
+      setAviso((actual) => ({ ...actual, enfocar: true }));
+    } catch (error) {
+      setErrorEliminar(error instanceof TypeError ? "No se pudo conectar. Inténtalo de nuevo." : error.message || "No se pudo eliminar el elemento.");
+    } finally {
+      setEliminando(false);
+    }
+  }
+
+  useEffect(() => {
+    if (aviso?.enfocar) titulo.current?.focus();
+  }, [aviso]);
+
+  return (
+    <main className="mx-auto max-w-7xl px-4 pb-14 pt-24 sm:px-6 lg:px-8">
+      <h1 ref={titulo} tabIndex={-1} className="mb-6 text-5xl font-bold">Administración</h1>
+      <div className="grid items-start gap-6 md:grid-cols-[11rem_minmax(0,1fr)]">
+        <nav aria-label="Secciones de administración" className="flex flex-wrap gap-2 rounded-tarjeta bg-marca p-2 md:sticky md:top-20 md:grid">
+          {secciones.map(([destino, etiqueta]) => (
+            <button
+              key={destino}
+              type="button"
+              aria-current={seccion === destino ? "true" : undefined}
+              onClick={() => cambiarSeccion(destino)}
+              className={`min-h-11 rounded-control px-3 text-left text-sm font-semibold transition-colors duration-180 motion-reduce:transition-none ${seccion === destino ? "bg-lima text-marca" : "text-white hover:bg-white/10"}`}
+            >
+              {etiqueta}
+            </button>
+          ))}
+        </nav>
+        <div className="min-w-0">
+          {seccion === "resumen" && <Resumen consulta={dashboard} />}
+          {seccion === "clubes" && <Clubes consulta={clubes} cambiarClub={gestionarPistas} confirmar={confirmar} actualizado={actualizar} />}
+          {seccion === "pistas" && (
+            <ResultadoConsulta consulta={clubes} nombre="el listado de clubes">
+              {(lista) => lista.length ? (
+                <>
+                  <label htmlFor="club-pistas" className="block text-sm font-semibold">Club</label>
+                  <select id="club-pistas" value={idClub} onChange={(evento) => setIdClub(evento.target.value)} className="mb-5 mt-1 min-h-11 w-full max-w-sm rounded-control border border-borde bg-superficie px-3">
+                    <option value="">Selecciona un club</option>
+                    {lista.map((club) => <option key={club.idClub} value={club.idClub}>{club.nombreClub}</option>)}
+                  </select>
+                  {idClub && lista.some((club) => club.idClub === idClub)
+                    ? <PistasClub key={idClub} idClub={idClub} confirmar={confirmar} actualizado={actualizar} />
+                    : <EmptyState title="Selecciona un club para gestionar sus pistas" />}
+                </>
+              ) : <EmptyState title="Todavía no hay clubes" action={<Button onClick={() => cambiarSeccion("clubes")}>Ir a Clubes</Button>} />}
+            </ResultadoConsulta>
+          )}
+        </div>
+      </div>
+      {objetivo && (
+        <Modal title={"¿Eliminar " + objetivo.tipo + "?"} description={objetivo.nombre} closeDisabled={eliminando} onClose={() => setObjetivo(null)}>
+          {errorEliminar && <p role="alert" className="mb-4 text-sm text-error">{errorEliminar}</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="secondary" disabled={eliminando} onClick={() => setObjetivo(null)}>Volver</Button>
+            <Button variant="danger" loading={eliminando} onClick={eliminar}>Confirmar eliminación</Button>
+          </div>
+        </Modal>
+      )}
+      <Toast message={aviso?.mensaje} tone="success" onClose={() => setAviso(null)} />
+    </main>
   );
 }

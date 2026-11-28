@@ -1,5 +1,7 @@
 import { api, contenido } from "../api/api";
 
+export const obtenerDashboard = () => api("/admin/dashboard");
+
 /* CLUBES */
 
 export const listarClubs = async () => {
