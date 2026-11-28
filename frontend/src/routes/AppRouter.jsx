@@ -22,8 +22,11 @@ export default function AppRouter() {
       <Route path="/home" element={<HomePage />} />
       <Route path="/pista" element={<PistaPage />} />
       <Route path="/reservas" element={<ReservasPage />} />
-      <Route path="/aviso-legal" element={<LegalPage title="Aviso legal" />} />
-      <Route path="/privacidad" element={<LegalPage title="Política de privacidad" />} />
+      <Route path="/aviso-legal" element={<LegalPage documento="aviso" />} />
+      <Route path="/privacidad" element={<LegalPage documento="privacidad" />} />
+      <Route path="/cookies" element={<LegalPage documento="cookies" />} />
+      <Route path="/condiciones-de-uso" element={<LegalPage documento="condiciones" />} />
+      <Route path="/ayuda" element={<LegalPage documento="ayuda" />} />
       <Route
         path="/admin"
         element={

@@ -31,6 +31,8 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        REACT_APP_CONTACTO_PUBLICO: ${REACT_APP_CONTACTO_PUBLICO:-}
     ports:
       - "127.0.0.1:3000:80"
     depends_on:

@@ -13,6 +13,8 @@ Aplicación de reservas de pistas de pádel con Spring Boot, React y MongoDB.
 - Consulta el arranque y la contraseña generada con `docker compose logs -f backend`.
 - Detén el proyecto con `docker compose down`. MongoDB conserva sus datos en el volumen de Compose.
 
+Si vas a publicar la aplicación, rellena `REACT_APP_CONTACTO_PUBLICO` con el correo público de soporte y privacidad en el `.env` de Compose. Este valor se muestra en el frontend y se incorpora al compilar. Revisa la identificación del responsable y completa la política de privacidad con la base jurídica, destinatarios, transferencias y plazos de conservación que correspondan a tu instalación.
+
 ## Integración continua
 
 El job de backend ejecuta `sh ./mvnw -B verify` con Java 21 y MongoDB en `127.0.0.1:27017`. El job de frontend usa Node 22, instala con `npm ci`, compila con `npm run build` y ejecuta las pruebas con `npm test -- --watchAll=false --runInBand`. Cada job se ejecuta en el directorio de su aplicación.

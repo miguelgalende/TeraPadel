@@ -3,6 +3,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+ARG REACT_APP_CONTACTO_PUBLICO
 RUN npm run build
 
 FROM nginx:alpine
