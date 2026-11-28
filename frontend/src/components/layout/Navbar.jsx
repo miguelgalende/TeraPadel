@@ -27,14 +27,26 @@ function Navegacion() {
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [modal, setModal] = useState(null);
   const botonMenu = useRef(null);
+  const botonAcceso = useRef(null);
   const cuenta = useRef(null);
   const usuario = getUser();
 
   const cerrarMenu = () => setMenuAbierto(false);
 
-  function abrirModal(tipo) {
+  function abrirModal(tipo, boton) {
+    botonAcceso.current = boton;
     cerrarMenu();
     setModal(tipo);
+  }
+
+  function cerrarModal() {
+    setModal(null);
+    requestAnimationFrame(() => {
+      const boton = botonAcceso.current;
+      if (boton?.getClientRects().length) boton.focus();
+      else if (botonMenu.current?.getClientRects().length) botonMenu.current.focus();
+      else cuenta.current?.querySelector("summary").focus();
+    });
   }
 
   function navegarTrasAcceso(destino) {
@@ -107,17 +119,17 @@ function Navegacion() {
               </details>
             ) : (
               <>
-                <button type="button" className={`${perfil} min-h-11 transition-colors duration-180 motion-reduce:transition-none`} onClick={() => abrirModal("registro")}>
+                <button type="button" className={`${perfil} min-h-11 transition-colors duration-180 motion-reduce:transition-none`} onClick={(evento) => abrirModal("registro", evento.currentTarget)}>
                   Registrarse
                 </button>
-                <Button onClick={() => abrirModal("login")}>Iniciar sesión</Button>
+                <Button onClick={(evento) => abrirModal("login", evento.currentTarget)}>Iniciar sesión</Button>
               </>
             )}
           </div>
         </nav>
       </header>
-      {modal === "login" && <LoginModal onClose={() => setModal(null)} navigate={navegarTrasAcceso} />}
-      {modal === "registro" && <RegisterModal onClose={() => setModal(null)} navigate={navegarTrasAcceso} />}
+      {modal === "login" && <LoginModal onClose={cerrarModal} navigate={navegarTrasAcceso} />}
+      {modal === "registro" && <RegisterModal onClose={cerrarModal} navigate={navegarTrasAcceso} />}
     </>
   );
 }

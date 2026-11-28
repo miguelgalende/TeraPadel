@@ -3,10 +3,11 @@ const API_URL = "http://localhost:8090/api";
 const leerError = async (response, porDefecto) => {
   try {
     const body = await response.json();
-    if (body.detalles) return Object.values(body.detalles)[0];
-    return body.message || porDefecto;
+    const error = new Error(body.message || porDefecto);
+    if (body.detalles && typeof body.detalles === "object") error.detalles = body.detalles;
+    return error;
   } catch {
-    return porDefecto;
+    return new Error(porDefecto);
   }
 };
 
@@ -20,7 +21,7 @@ export const login = async (credentials) => {
   });
 
   if (!response.ok) {
-    throw new Error(await leerError(response, "Error al iniciar sesión"));
+    throw await leerError(response, "No se pudo iniciar sesión.");
   }
 
   const data = await response.json();
@@ -41,9 +42,7 @@ export const register = async (userData) => {
   });
 
   if (!response.ok) {
-    throw new Error(
-      await leerError(response, "No se pudo registrar el usuario"),
-    );
+    throw await leerError(response, "No se pudo crear la cuenta.");
   }
 
   return login({

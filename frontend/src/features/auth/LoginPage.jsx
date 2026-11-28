@@ -1,39 +1,19 @@
-import React, { useState, useEffect } from "react";
-import img1 from "../../assets/padel1.png";
-import img2 from "../../assets/padel2.png";
-import img3 from "../../assets/padel3.png";
-import img4 from "../../assets/padel4.png";
+import { Link } from "react-router-dom";
+import fotoPadel from "../../assets/padel1.png";
 
 export default function LoginPage() {
-  const images = [img1, img2, img3, img4];
-
-  const [currentIndex, setCurrentIndex] = useState(0);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % images.length);
-    }, 3000);
-    return () => clearInterval(interval);
-  }, [images.length]);
-
   return (
-    <main className="pt-24 relative flex flex-col items-center justify-center min-h-screen bg-black text-center overflow-hidden">
-      <div className="relative w-full h-screen">
-        {images.map((img, index) => (
-          <img
-            key={index}
-            src={img}
-            alt={`slide-${index}`}
-            className={`absolute w-full h-full object-cover transition-opacity duration-1000 ${
-              index === currentIndex ? "opacity-50" : "opacity-0"
-            }`}
-          />
-        ))}
-      </div>
-
-      <div className="absolute z-10 text-lima">
-        <h1 className="text-4xl font-bold mb-4">Bienvenido</h1>
-      </div>
+    <main className="bg-marca pt-16 text-white">
+      <section className="mx-auto grid max-w-7xl items-center gap-8 px-4 pb-12 pt-8 sm:px-6 md:min-h-[65vh] md:grid-cols-2 lg:px-8">
+        <div>
+          <h1 className="text-5xl font-bold leading-none sm:text-6xl">Bienvenido</h1>
+          <p className="mt-5 max-w-sm leading-relaxed text-slate-200">Encuentra tu club y reserva pista para tu próximo partido de pádel.</p>
+          <Link to="/home" className="mt-6 inline-flex min-h-11 items-center rounded-control bg-lima px-5 text-sm font-semibold text-marca hover:bg-lima-hover">
+            Explorar clubes
+          </Link>
+        </div>
+        <img src={fotoPadel} alt="" className="aspect-[4/3] w-full rounded-panel object-cover sm:aspect-video" />
+      </section>
     </main>
   );
 }
