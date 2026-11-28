@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import logo from "../../assets/logopadel.png";
+import logo from "../../assets/terapadel-logo.svg";
 import { getUser, logout } from "../../services/authService";
 import LoginModal from "../auth/LoginModal";
 import RegisterModal from "../auth/RegisterModal";
@@ -87,8 +87,8 @@ function Navegacion() {
           }}
           className="relative mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8"
         >
-          <Link to="/" onClick={cerrarMenu} className="relative h-12 w-44 shrink-0 overflow-hidden rounded-control md:w-52">
-            <img src={logo} alt="TeraPadel" className="pointer-events-none absolute left-1/2 top-1/2 w-[13rem] max-w-none -translate-x-1/2 -translate-y-1/2 md:w-[15rem]" />
+          <Link to="/" onClick={cerrarMenu} className="flex h-12 w-44 max-w-[52vw] shrink-0 items-center rounded-control md:w-52">
+            <img src={logo} alt="TeraPadel" width="246" height="56" className="h-auto max-h-full w-full object-contain object-left" />
           </Link>
 
           <button

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 246 56">
+  <title>TeraPadel</title>
+  <path fill="#D7FF00" d="M13 2h30a11 11 0 0 1 11 11v30a11 11 0 0 1-11 11H13A11 11 0 0 1 2 43V13A11 11 0 0 1 13 2Z"/>
+  <path fill="none" stroke="#172554" stroke-opacity=".35" stroke-width="2" d="M12 32h32v10H12zm16 0v10"/>
+  <path fill="#172554" d="M13 15h29l-2 6H31l-5 18h-7l5-18H11z"/>
+  <circle cx="40" cy="29" r="4" fill="#172554"/>
+  <g fill="none" stroke="#D7FF00" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(7 0) skewX(-8)">
+    <!-- Letras trazadas como formas para que el logo sea independiente de las fuentes instaladas. -->
+    <path d="M63 16h17m-8.5 0v25"/>
+    <path d="M96 33H83v-2a6.5 6.5 0 0 1 13 0v2m-13 0v2a6 6 0 0 0 6 6h6"/>
+    <path d="M104 41V25m0 6c1-4 4-6 9-6"/>
+    <path d="M131 30v11m0-11c0-3-2-5-5-5h-6m11 8h-7a4 4 0 0 0 0 8h2c3 0 5-2 5-4"/>
+    <path d="M141 41V16h9a7 7 0 0 1 0 14h-9"/>
+    <path d="M175 30v11m0-11c0-3-2-5-5-5h-6m11 8h-7a4 4 0 0 0 0 8h2c3 0 5-2 5-4"/>
+    <path d="M197 15v26m0-10a6 6 0 0 0-6-6h-1a6 6 0 0 0-6 6v4a6 6 0 0 0 6 6h1a6 6 0 0 0 6-6"/>
+    <path d="M219 33h-13v-2a6.5 6.5 0 0 1 13 0v2m-13 0v2a6 6 0 0 0 6 6h6"/>
+    <path d="M228 15v21c0 3 1 5 4 5"/>
+  </g>
+</svg>
