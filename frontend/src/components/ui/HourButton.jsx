@@ -1,19 +1,30 @@
-export function HourButton({ time, busy, past, selected, onClick }) {
+const estilos = {
+  disponible: "border-borde bg-superficie text-marca hover:bg-fondo",
+  seleccionada: "border-marca bg-lima text-marca",
+  ocupada: "cursor-not-allowed border-red-200 bg-red-50 text-error",
+  pasada: "cursor-not-allowed border-slate-200 bg-fondo text-secundario",
+};
+
+const etiquetas = {
+  disponible: "Libre",
+  seleccionada: "Seleccionada",
+  ocupada: "Ocupada",
+  pasada: "Pasada",
+};
+
+export function HourButton({ time, busy, past, selected, onClick, disabled }) {
+  const estado = busy ? "ocupada" : past ? "pasada" : selected ? "seleccionada" : "disponible";
+
   return (
     <button
+      type="button"
+      aria-pressed={selected}
+      disabled={disabled || busy || past}
       onClick={() => onClick(time)}
-      className={`px-3 py-2 rounded-md border  ${
-        busy
-          ? "bg-red-200 text-red-800 cursor-not-allowed"
-          : past
-            ? "bg-gray-200 text-gray-500 cursor-not-allowed"
-            : selected
-              ? "bg-lima text-marca "
-              : "bg-white hover:bg-marca hover:text-white"
-      }`}
-      disabled={busy || past}
+      className={`grid min-h-14 content-center gap-0.5 rounded-control border px-1 py-2 text-center transition-colors duration-180 motion-reduce:transition-none ${estilos[estado]}`}
     >
-      {time}
+      <span className="text-sm font-bold tabular-nums">{time}</span>
+      <span className="text-xs">{etiquetas[estado]}</span>
     </button>
   );
 }

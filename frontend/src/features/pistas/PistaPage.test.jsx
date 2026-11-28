@@ -1,0 +1,44 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { getUser } from "../../services/authService";
+import { getClub } from "../../services/clubesService";
+import { crearReserva } from "../../services/reservasService";
+import PistaPage from "./PistaPage";
+
+jest.mock("../../services/authService");
+jest.mock("../../services/clubesService");
+jest.mock("../../services/reservasService");
+
+test("valida los bloques, confirma el intervalo y actualiza las horas ocupadas", async () => {
+  const fecha = "2099-12-31";
+  const pista = {
+    idPista: "p1", idClub: "c1", nombrePista: "Pista central",
+    horario: ["09:00", "15:00", "22:00", "22:30", "23:00", "23:30"],
+    ocupadasPorDia: { [fecha]: ["15:00"] },
+  };
+  getUser.mockReturnValue({ idUsuario: "u1" });
+  getClub.mockResolvedValue({ nombreClub: "Club Central" });
+  crearReserva.mockResolvedValue({});
+  render(<MemoryRouter initialEntries={[{ pathname: "/pista", state: { pista } }]}><PistaPage /></MemoryRouter>);
+
+  expect(await screen.findAllByText("Club Central")).toHaveLength(2);
+  fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: fecha } });
+  expect(screen.getByRole("group", { name: "Mañana" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "15:00 Ocupada" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "22:30 Libre" }));
+  fireEvent.click(screen.getByRole("button", { name: "23:30 Libre" }));
+  expect(screen.getByText("Solo puedes seleccionar horas consecutivas.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "23:00 Libre" }));
+  fireEvent.click(screen.getByRole("button", { name: "23:30 Libre" }));
+  fireEvent.click(screen.getByRole("button", { name: "22:00 Libre" }));
+  expect(screen.getByText("Puedes reservar hasta 3 bloques de 30 minutos.")).toBeInTheDocument();
+  expect(screen.getByText("22:30 – 00:00 (día siguiente)")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar reserva" }));
+
+  expect(await screen.findByText("Reserva confirmada. Puedes consultarla en Mis reservas.")).toBeInTheDocument();
+  expect(crearReserva).toHaveBeenCalledWith({
+    idPista: "p1", idUsuario: "u1", inicioReserva: fecha + "T22:30:00",
+    finReserva: "2100-01-01T00:00:00", estadoReserva: "ACTIVA",
+  });
+  expect(screen.getByRole("button", { name: "23:30 Ocupada" })).toBeDisabled();
+});

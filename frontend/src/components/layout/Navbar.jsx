@@ -23,6 +23,7 @@ function EnlaceNav({ to, children, onClick }) {
 
 function Navegacion() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [modal, setModal] = useState(null);
   const botonMenu = useRef(null);
@@ -34,6 +35,11 @@ function Navegacion() {
   function abrirModal(tipo) {
     cerrarMenu();
     setModal(tipo);
+  }
+
+  function navegarTrasAcceso(destino) {
+    if (pathname === "/pista") return;
+    navigate(pathname === "/reservas" ? pathname : destino);
   }
 
   function cerrarSesion() {
@@ -110,8 +116,8 @@ function Navegacion() {
           </div>
         </nav>
       </header>
-      {modal === "login" && <LoginModal onClose={() => setModal(null)} navigate={navigate} />}
-      {modal === "registro" && <RegisterModal onClose={() => setModal(null)} navigate={navigate} />}
+      {modal === "login" && <LoginModal onClose={() => setModal(null)} navigate={navegarTrasAcceso} />}
+      {modal === "registro" && <RegisterModal onClose={() => setModal(null)} navigate={navegarTrasAcceso} />}
     </>
   );
 }
