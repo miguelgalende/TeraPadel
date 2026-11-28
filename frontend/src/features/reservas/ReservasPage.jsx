@@ -211,13 +211,13 @@ function ExplorarClubes() {
 export default function ReservasPage() {
   const idUsuario = getUser()?.idUsuario;
   return (
-    <main className="mx-auto max-w-7xl px-4 pb-14 pt-24 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl px-4 pb-14 pt-24 sm:px-6 lg:px-8">
       {idUsuario ? <ReservasUsuario key={idUsuario} idUsuario={idUsuario} /> : (
         <>
           <h1 className="mb-6 text-5xl font-bold">Mis reservas</h1>
           <EmptyState title="Inicia sesión para ver tus reservas" description="Puedes acceder desde el menú principal." action={<ExplorarClubes />} />
         </>
       )}
-    </main>
+    </div>
   );
 }

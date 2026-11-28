@@ -3,7 +3,7 @@ import fotoPadel from "../../assets/padel1.png";
 
 export default function LoginPage() {
   return (
-    <main className="bg-marca pt-16 text-white">
+    <div className="bg-marca pt-16 text-white">
       <section className="mx-auto grid max-w-7xl items-center gap-8 px-4 pb-12 pt-8 sm:px-6 md:min-h-[65vh] md:grid-cols-2 lg:px-8">
         <div>
           <h1 className="text-5xl font-bold leading-none sm:text-6xl">Bienvenido</h1>
@@ -14,6 +14,6 @@ export default function LoginPage() {
         </div>
         <img src={fotoPadel} alt="" className="aspect-[4/3] w-full rounded-panel object-cover sm:aspect-video" />
       </section>
-    </main>
+    </div>
   );
 }

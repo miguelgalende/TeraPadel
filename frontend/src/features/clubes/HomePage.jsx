@@ -146,6 +146,11 @@ export default function HomePage() {
     setClubAbierto(null);
   }
 
+  function limpiarFiltros() {
+    actualizarFiltros("", "");
+    buscar.current?.focus();
+  }
+
   async function reservar(id, club) {
     if (consultaReserva.current) return;
     consultaReserva.current = id;
@@ -169,7 +174,7 @@ export default function HomePage() {
   const hayFiltros = Boolean(normalizar(nombre) || normalizar(zona));
 
   return (
-    <main className="pt-16">
+    <div className="pt-16">
       <section aria-labelledby="titulo-home" className="bg-marca text-white">
         <div className="mx-auto grid max-w-7xl items-stretch px-4 pb-12 pt-10 sm:px-6 md:grid-cols-[1fr_1.1fr] md:pb-16 md:pt-12 lg:px-8">
           <div className="flex min-w-0 flex-col justify-center py-2 md:py-6 md:pr-8 lg:pr-14">
@@ -198,7 +203,6 @@ export default function HomePage() {
             placeholder="Ej. Club Central"
             type="search"
             value={nombre}
-            className="scroll-mt-24"
             onChange={(evento) => actualizarFiltros(evento.target.value, zona)}
           />
           <Input
@@ -208,7 +212,7 @@ export default function HomePage() {
             value={zona}
             onChange={(evento) => actualizarFiltros(nombre, evento.target.value)}
           />
-          {hayFiltros && <Button variant="secondary" onClick={() => actualizarFiltros("", "")}>Limpiar filtros</Button>}
+          {hayFiltros && <Button variant="secondary" onClick={limpiarFiltros}>Limpiar filtros</Button>}
         </Card>
 
         <section aria-labelledby="clubes-disponibles" className="mt-9">
@@ -236,7 +240,7 @@ export default function HomePage() {
             <EmptyState
               title={hayFiltros ? "No encontramos clubes" : "Todavía no hay clubes disponibles"}
               description={hayFiltros ? "Prueba otro nombre o una zona distinta." : undefined}
-              action={hayFiltros ? <Button variant="secondary" onClick={() => actualizarFiltros("", "")}>Ver todos los clubes</Button> : undefined}
+              action={hayFiltros ? <Button variant="secondary" onClick={limpiarFiltros}>Ver todos los clubes</Button> : undefined}
             />
           )}
           {visibles.length > 0 && (
@@ -269,6 +273,6 @@ export default function HomePage() {
           )}
         </section>
       </div>
-    </main>
+    </div>
   );
 }

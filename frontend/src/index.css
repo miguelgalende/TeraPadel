@@ -5,6 +5,10 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    scroll-padding-top: 5rem;
+  }
+
   body {
     @apply bg-fondo font-sans text-marca;
   }
@@ -17,5 +21,10 @@
     outline: 2px solid theme("colors.marca");
     outline-offset: 3px;
     box-shadow: 0 0 0 3px theme("colors.superficie");
+  }
+
+  main:focus {
+    outline: none;
+    box-shadow: none;
   }
 }

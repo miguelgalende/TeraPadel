@@ -222,8 +222,9 @@ function FichaPista({ inicial, idPista }) {
   }, [inicial, idPista, intento]);
 
   return (
-    <main className="mx-auto max-w-7xl px-4 pb-14 pt-24 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl px-4 pb-14 pt-24 sm:px-6 lg:px-8">
       <Link to="/home" className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">Volver a clubes</Link>
+      {!pista && <h1 className="my-4 text-5xl font-bold">Reserva de pista</h1>}
       {pista ? <ReservaPista pista={pista} setPista={setPista} /> : error ? (
         <EmptyState title="No se pudo cargar la pista" action={<Button onClick={() => {
           setError(false);
@@ -236,7 +237,7 @@ function FichaPista({ inicial, idPista }) {
           <Skeleton className="h-32" />
         </div>
       ) : <EmptyState title="Elige una pista" description="Explora los clubes para elegir la pista que quieres reservar." />}
-    </main>
+    </div>
   );
 }
 

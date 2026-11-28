@@ -227,7 +227,7 @@ export default function AdminPanelPage() {
   }, [aviso]);
 
   return (
-    <main className="mx-auto max-w-7xl px-4 pb-14 pt-24 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl px-4 pb-14 pt-24 sm:px-6 lg:px-8">
       <h1 ref={titulo} tabIndex={-1} className="mb-6 text-5xl font-bold">Administración</h1>
       <div className="grid items-start gap-6 md:grid-cols-[11rem_minmax(0,1fr)]">
         <nav aria-label="Secciones de administración" className="flex flex-wrap gap-2 rounded-tarjeta bg-marca p-2 md:sticky md:top-20 md:grid">
@@ -274,6 +274,6 @@ export default function AdminPanelPage() {
         </Modal>
       )}
       <Toast message={aviso?.mensaje} tone="success" onClose={() => setAviso(null)} />
-    </main>
+    </div>
   );
 }

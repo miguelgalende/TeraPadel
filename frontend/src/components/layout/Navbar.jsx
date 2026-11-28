@@ -79,7 +79,14 @@ function Navegacion() {
         <a href="#contenido-principal" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-2 focus:z-10 focus:rounded-control focus:bg-lima focus:px-4 focus:py-2 focus:text-marca">
           Saltar al contenido
         </a>
-        <nav aria-label="Navegación principal" onKeyDown={gestionarEscape} className="relative mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <nav
+          aria-label="Navegación principal"
+          onKeyDown={gestionarEscape}
+          onBlur={(evento) => {
+            if (evento.relatedTarget && !evento.currentTarget.contains(evento.relatedTarget)) cerrarMenu();
+          }}
+          className="relative mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8"
+        >
           <Link to="/" onClick={cerrarMenu} className="inline-flex min-h-11 items-center gap-2 rounded-control">
             <img src={logo} alt="" className="h-10 w-10 object-contain" />
             <span className="font-display text-2xl font-bold tracking-wide">TeraPadel</span>
