@@ -1,0 +1,122 @@
+import { useRef, useState } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import logo from "../../assets/logopadel.png";
+import { getUser, logout } from "../../services/authService";
+import LoginModal from "../auth/LoginModal";
+import RegisterModal from "../auth/RegisterModal";
+import { Button } from "../ui/Button";
+
+const enlace = "flex min-h-11 items-center rounded-control px-3 text-sm font-semibold transition-colors duration-180 motion-reduce:transition-none";
+const perfil = "rounded-control border border-white/40 px-3 text-sm font-semibold text-white hover:bg-white/10";
+
+function EnlaceNav({ to, children, onClick }) {
+  return (
+    <NavLink
+      to={to}
+      onClick={onClick}
+      className={({ isActive }) => `${enlace} ${isActive ? "bg-lima text-marca" : "text-white hover:bg-white/10"}`}
+    >
+      {children}
+    </NavLink>
+  );
+}
+
+function Navegacion() {
+  const navigate = useNavigate();
+  const [menuAbierto, setMenuAbierto] = useState(false);
+  const [modal, setModal] = useState(null);
+  const botonMenu = useRef(null);
+  const cuenta = useRef(null);
+  const usuario = getUser();
+
+  const cerrarMenu = () => setMenuAbierto(false);
+
+  function abrirModal(tipo) {
+    cerrarMenu();
+    setModal(tipo);
+  }
+
+  function cerrarSesion() {
+    logout();
+    cerrarMenu();
+    cuenta.current.open = false;
+    navigate("/");
+  }
+
+  function gestionarEscape(evento) {
+    if (evento.key !== "Escape") return;
+    if (cuenta.current?.open) {
+      cuenta.current.open = false;
+      cuenta.current.querySelector("summary").focus();
+      evento.stopPropagation();
+    } else if (menuAbierto) {
+      cerrarMenu();
+      botonMenu.current.focus();
+    }
+  }
+
+  return (
+    <>
+      <header className="fixed inset-x-0 top-0 z-40 bg-marca text-white shadow-tarjeta">
+        <a href="#contenido-principal" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-2 focus:z-10 focus:rounded-control focus:bg-lima focus:px-4 focus:py-2 focus:text-marca">
+          Saltar al contenido
+        </a>
+        <nav aria-label="Navegación principal" onKeyDown={gestionarEscape} className="relative mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <Link to="/" onClick={cerrarMenu} className="inline-flex min-h-11 items-center gap-2 rounded-control">
+            <img src={logo} alt="" className="h-10 w-10 object-contain" />
+            <span className="font-display text-2xl font-bold tracking-wide">TeraPadel</span>
+          </Link>
+
+          <button
+            ref={botonMenu}
+            type="button"
+            aria-expanded={menuAbierto}
+            aria-controls="menu-principal"
+            className={`${perfil} min-h-11 md:hidden`}
+            onClick={() => setMenuAbierto(!menuAbierto)}
+          >
+            {menuAbierto ? "Cerrar menú" : "Menú"}
+          </button>
+
+          <div
+            id="menu-principal"
+            className={`${menuAbierto ? "flex" : "hidden"} absolute inset-x-0 top-full max-h-[calc(100dvh-4rem)] flex-col gap-2 overflow-y-auto border-t border-white/20 bg-marca p-4 shadow-flotante md:static md:flex md:max-h-none md:flex-row md:items-center md:gap-3 md:overflow-visible md:border-0 md:p-0 md:shadow-none`}
+          >
+            <EnlaceNav to="/home" onClick={cerrarMenu}>Explorar clubes</EnlaceNav>
+            {usuario && <EnlaceNav to="/reservas" onClick={cerrarMenu}>Mis reservas</EnlaceNav>}
+            {usuario?.rolUsuario === "ADMIN" && <EnlaceNav to="/admin" onClick={cerrarMenu}>Administración</EnlaceNav>}
+
+            {usuario ? (
+              <details ref={cuenta} className="relative" onBlur={(evento) => {
+                if (!evento.currentTarget.contains(evento.relatedTarget)) evento.currentTarget.open = false;
+              }}>
+                <summary className={`${perfil} flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden`}>
+                  Mi cuenta
+                  <span aria-hidden="true" className="mb-1 size-2 rotate-45 border-b-2 border-r-2 border-current" />
+                </summary>
+                <div className="mt-2 min-w-48 rounded-tarjeta bg-superficie p-3 text-marca shadow-flotante md:absolute md:right-0 md:top-full">
+                  {usuario.nombreUsuario && <p className="break-words px-2 pb-2 text-sm font-semibold">{usuario.nombreUsuario}</p>}
+                  <Button variant="ghost" onClick={cerrarSesion} className="w-full">Cerrar sesión</Button>
+                </div>
+              </details>
+            ) : (
+              <>
+                <button type="button" className={`${perfil} min-h-11 transition-colors duration-180 motion-reduce:transition-none`} onClick={() => abrirModal("registro")}>
+                  Registrarse
+                </button>
+                <Button onClick={() => abrirModal("login")}>Iniciar sesión</Button>
+              </>
+            )}
+          </div>
+        </nav>
+      </header>
+      {modal === "login" && <LoginModal onClose={() => setModal(null)} navigate={navigate} />}
+      {modal === "registro" && <RegisterModal onClose={() => setModal(null)} navigate={navigate} />}
+    </>
+  );
+}
+
+export default function Navbar() {
+  const { pathname } = useLocation();
+  return <Navegacion key={pathname} />;
+}
