@@ -1,138 +1,223 @@
-import React, { useEffect, useState } from "react";
-import { getPista } from "../../services/pistasService";
-import { listarReservasUsuario } from "../../services/reservasService";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { Badge } from "../../components/ui/Badge";
+import { Button } from "../../components/ui/Button";
+import { Card } from "../../components/ui/Card";
+import { EmptyState } from "../../components/ui/EmptyState";
+import { Modal } from "../../components/ui/Modal";
+import { Skeleton } from "../../components/ui/Skeleton";
+import { Toast } from "../../components/ui/Toast";
+import { getUser } from "../../services/authService";
 import { getClub } from "../../services/clubesService";
+import { getPista } from "../../services/pistasService";
+import { eliminarReserva, listarReservasUsuario } from "../../services/reservasService";
+import { formatearFecha, intervalo } from "../../utils/dateUtils";
 
-export default function ReservasPage() {
+const estados = {
+  ACTIVA: { texto: "Activa", tono: "success" },
+  CONFIRMADA: { texto: "Confirmada", tono: "success" },
+  CANCELADA: { texto: "Cancelada", tono: "error" },
+};
+
+function cargarDetalle(cache, id, cargar) {
+  if (!id) return Promise.resolve(null);
+  if (!cache.has(id)) cache.set(id, cargar(id).catch(() => null));
+  return cache.get(id);
+}
+
+async function obtenerReservas(idUsuario) {
+  const reservas = await listarReservasUsuario(idUsuario);
+  const pistas = new Map();
+  const clubes = new Map();
+  return Promise.all(reservas.map(async (reserva) => {
+    const pista = await cargarDetalle(pistas, reserva.idPista, getPista);
+    const club = await cargarDetalle(clubes, pista?.idClub, getClub);
+    return { ...reserva, pista, club };
+  }));
+}
+
+function TarjetaReserva({ reserva, cancelar }) {
+  const estado = estados[reserva.estadoReserva];
+  return (
+    <Card as="article" className="flex min-w-0 flex-col gap-3 border border-slate-200 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h3 className="min-w-0 break-words text-2xl font-bold">{reserva.club?.nombreClub || "Club no disponible"}</h3>
+        <Badge tone={estado?.tono}>{estado?.texto || reserva.estadoReserva || "Estado sin informar"}</Badge>
+      </div>
+      <p className="break-words font-semibold">{reserva.pista?.nombrePista || "Pista no disponible"}</p>
+      <p className="text-sm text-secundario">{formatearFecha(reserva.inicioReserva.slice(0, 10))}</p>
+      <p className="text-sm font-semibold tabular-nums">{intervalo(reserva.inicioReserva, reserva.finReserva)}</p>
+      {cancelar && (
+        <Button
+          variant="secondary"
+          className="mt-2 self-start"
+          onClick={(evento) => cancelar(reserva, evento.currentTarget)}
+        >
+          Cancelar reserva
+        </Button>
+      )}
+    </Card>
+  );
+}
+
+function Listado({ id, titulo, reservas, cancelar }) {
+  return (
+    <section aria-labelledby={id} className="mt-8">
+      <h2 id={id} className="mb-4 text-3xl font-bold">{titulo}</h2>
+      {reservas.length ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {reservas.map((reserva) => (
+            <TarjetaReserva
+              key={reserva.idReserva}
+              reserva={reserva}
+              cancelar={reserva.estadoReserva === "CANCELADA" ? undefined : cancelar}
+            />
+          ))}
+        </div>
+      ) : <p className="text-secundario">No tienes reservas {titulo.toLowerCase()}.</p>}
+    </section>
+  );
+}
+
+function ReservasUsuario({ idUsuario }) {
   const [reservas, setReservas] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  const usuario = JSON.parse(localStorage.getItem("usuario"));
-  const token = localStorage.getItem("token");
-
-  const esPasada = (fechaISO) => {
-    const ahora = new Date();
-    const fechaReserva = new Date(fechaISO);
-    return fechaReserva < ahora;
-  };
+  const [estado, setEstado] = useState("cargando");
+  const [intento, setIntento] = useState(0);
+  const [objetivo, setObjetivo] = useState(null);
+  const [cancelando, setCancelando] = useState(false);
+  const [errorCancelacion, setErrorCancelacion] = useState("");
+  const [aviso, setAviso] = useState(null);
+  const titulo = useRef(null);
+  const botonOrigen = useRef(null);
 
   useEffect(() => {
-    if (!usuario) return;
-
-    const cargar = async () => {
-      try {
-        const data = await listarReservasUsuario(usuario.idUsuario);
-
-        const completas = await Promise.all(
-          data.map(async (reserva) => {
-            const pista = await getPista(reserva.idPista);
-            const club = await getClub(pista.idClub);
-            return { ...reserva, pista, club };
-          }),
-        );
-
-        completas.sort(
-          (a, b) => new Date(a.inicioReserva) - new Date(b.inicioReserva),
-        );
-
-        setReservas(completas);
-      } catch (err) {
-        console.error("Error cargando reservas:", err.message);
-        setReservas([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    cargar();
-  }, [usuario]);
-
-  const eliminarReserva = async (id) => {
-    if (!window.confirm("¿Seguro que quieres eliminar esta reserva?")) return;
-
-    try {
-      const response = await fetch(
-        `http://localhost:8090/api/reservas/eliminar/${id}`,
-        {
-          method: "DELETE",
-          headers: { Authorization: "Bearer " + token },
-        },
-      );
-
-      if (response.ok) {
-        setReservas((prev) => prev.filter((r) => r.idReserva !== id));
-      }
-    } catch (err) {
-      console.error("Error eliminando:", err);
-    }
-  };
-
-  if (!usuario)
-    return (
-      <h2 className="text-center pt-60 text-xl">
-        Debes iniciar sesión para ver tus reservas.
-      </h2>
+    let activo = true;
+    obtenerReservas(idUsuario).then(
+      (datos) => {
+        if (!activo) return;
+        setReservas(datos);
+        setEstado("listo");
+      },
+      () => { if (activo) setEstado("error"); },
     );
+    return () => { activo = false; };
+  }, [idUsuario, intento]);
 
-  if (loading)
-    return <h2 className="text-center pt-60 text-xl">Cargando reservas...</h2>;
+  function abrirCancelacion(reserva, boton) {
+    botonOrigen.current = boton;
+    setAviso(null);
+    setErrorCancelacion("");
+    setObjetivo(reserva);
+  }
+
+  function cerrarCancelacion() {
+    if (!cancelando) setObjetivo(null);
+  }
+
+  useEffect(() => {
+    if (aviso?.tone === "success" && !botonOrigen.current?.isConnected) titulo.current?.focus();
+  }, [aviso]);
+
+  async function confirmarCancelacion() {
+    if (cancelando || !objetivo) return;
+    setCancelando(true);
+    setErrorCancelacion("");
+    try {
+      await eliminarReserva(objetivo.idReserva);
+      setReservas((actuales) => actuales.filter((reserva) => reserva.idReserva !== objetivo.idReserva));
+      setObjetivo(null);
+      setAviso({ tone: "success", message: "Reserva cancelada." });
+    } catch (error) {
+      setErrorCancelacion(error.message || "No se pudo cancelar la reserva. Inténtalo de nuevo.");
+    } finally {
+      setCancelando(false);
+    }
+  }
+
+  const ahora = new Date();
+  const esPasada = (reserva) => new Date(reserva.inicioReserva) < ahora;
+  const porInicio = (a, b) => new Date(a.inicioReserva) - new Date(b.inicioReserva);
+  const proximas = reservas.filter((reserva) => !esPasada(reserva)).sort(porInicio);
+  const pasadas = reservas.filter(esPasada).sort((a, b) => porInicio(b, a));
+  const faltanDetalles = reservas.some(({ pista, club }) => !pista || !club);
+
+  function reintentar() {
+    setEstado("cargando");
+    setIntento((actual) => actual + 1);
+  }
 
   return (
-    <div className="container mx-auto px-4 py-8 pt-40">
-      <h1 className="text-2xl font-bold mb-6">Mis Reservas</h1>
+    <>
+      <h1 ref={titulo} tabIndex={-1} className="mb-6 text-5xl font-bold">Mis reservas</h1>
 
-      {reservas.length === 0 ? (
-        <p>No tienes reservas realizadas.</p>
-      ) : (
-        <div className="flex flex-wrap gap-6">
-          {reservas.map((reserva) => {
-            const pasada = esPasada(reserva.inicioReserva);
-
-            return (
-              <div
-                key={reserva.idReserva}
-                className="bg-white p-4 shadow rounded flex flex-col justify-between w-full sm:w-[48%] lg:w-[30%] max-w-sm mx-auto"
-              >
-                <div>
-                  <h2 className="text-xl font-semibold text-center">
-                    {reserva.club?.nombreClub}
-                  </h2>
-
-                  <p>
-                    <strong>Pista:</strong> {reserva.pista?.nombrePista}
-                  </p>
-
-                  <p>
-                    <strong>Inicio:</strong>{" "}
-                    {new Date(reserva.inicioReserva).toLocaleString()}
-                  </p>
-
-                  <p>
-                    <strong>Fin:</strong>{" "}
-                    {new Date(reserva.finReserva).toLocaleString()}
-                  </p>
-
-                  <p>
-                    <strong>Estado:</strong> {reserva.estadoReserva}
-                  </p>
-                </div>
-
-                <button
-                  onClick={() => !pasada && eliminarReserva(reserva.idReserva)}
-                  disabled={pasada}
-                  className={`px-4 py-2 rounded mt-3 ${
-                    pasada
-                      ? "bg-gray-300 text-gray-600 cursor-not-allowed"
-                      : "bg-red-600 text-white hover:bg-red-700"
-                  }`}
-                >
-                  {pasada ? "Reserva pasada" : "Cancelar reserva"}
-                </button>
-              </div>
-            );
-          })}
+      {estado === "cargando" && (
+        <div role="status" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <span className="sr-only">Cargando reservas…</span>
+          <Skeleton className="h-44" />
+          <Skeleton className="h-44" />
+          <Skeleton className="h-44" />
         </div>
       )}
-    </div>
+      {estado === "error" && (
+        <Card className="space-y-3 p-5">
+          <p role="alert" className="font-semibold text-error">No se pudieron cargar tus reservas.</p>
+          <Button variant="secondary" onClick={reintentar}>Reintentar</Button>
+        </Card>
+      )}
+      {estado === "listo" && !reservas.length && (
+        <EmptyState title="Todavía no tienes reservas" action={<ExplorarClubes />} />
+      )}
+      {estado === "listo" && reservas.length > 0 && (
+        <>
+          {faltanDetalles && (
+            <Card className="flex flex-wrap items-center gap-3 p-4">
+              <p className="text-sm text-secundario">Algunos datos de los clubes o pistas no están disponibles.</p>
+              <Button variant="secondary" onClick={reintentar}>Actualizar datos</Button>
+            </Card>
+          )}
+          <Listado id="proximas" titulo="Próximas" reservas={proximas} cancelar={abrirCancelacion} />
+          <Listado id="pasadas" titulo="Pasadas" reservas={pasadas} />
+        </>
+      )}
+      {objetivo && (
+        <Modal
+          title="¿Cancelar la reserva?"
+          description="Se liberará este horario para que otra persona pueda reservarlo."
+          onClose={cerrarCancelacion}
+          closeDisabled={cancelando}
+        >
+          <p className="break-words font-semibold">{objetivo.pista?.nombrePista || "Pista reservada"}</p>
+          <p className="mt-1 text-sm text-secundario">
+            {formatearFecha(objetivo.inicioReserva.slice(0, 10))} · {intervalo(objetivo.inicioReserva, objetivo.finReserva)}
+          </p>
+          {errorCancelacion && <p role="alert" className="mt-4 text-sm text-error">{errorCancelacion}</p>}
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <Button variant="secondary" disabled={cancelando} onClick={cerrarCancelacion}>Mantener reserva</Button>
+            <Button variant="danger" loading={cancelando} onClick={confirmarCancelacion}>
+              {cancelando ? "Cancelando…" : "Confirmar cancelación"}
+            </Button>
+          </div>
+        </Modal>
+      )}
+      <Toast {...aviso} onClose={() => setAviso(null)} />
+    </>
+  );
+}
+
+function ExplorarClubes() {
+  return <Link to="/home" className="inline-flex min-h-11 items-center rounded-control bg-lima px-4 text-sm font-semibold text-marca hover:bg-lima-hover">Explorar clubes</Link>;
+}
+
+export default function ReservasPage() {
+  const idUsuario = getUser()?.idUsuario;
+  return (
+    <main className="mx-auto max-w-7xl px-4 pb-14 pt-24 sm:px-6 lg:px-8">
+      {idUsuario ? <ReservasUsuario key={idUsuario} idUsuario={idUsuario} /> : (
+        <>
+          <h1 className="mb-6 text-5xl font-bold">Mis reservas</h1>
+          <EmptyState title="Inicia sesión para ver tus reservas" description="Puedes acceder desde el menú principal." action={<ExplorarClubes />} />
+        </>
+      )}
+    </main>
   );
 }
