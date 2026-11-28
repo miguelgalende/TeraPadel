@@ -87,9 +87,8 @@ function Navegacion() {
           }}
           className="relative mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8"
         >
-          <Link to="/" onClick={cerrarMenu} className="inline-flex min-h-11 items-center gap-2 rounded-control">
-            <img src={logo} alt="" className="h-10 w-10 object-contain" />
-            <span className="font-display text-2xl font-bold tracking-wide">TeraPadel</span>
+          <Link to="/" onClick={cerrarMenu} className="relative h-12 w-44 shrink-0 overflow-hidden rounded-control md:w-52">
+            <img src={logo} alt="TeraPadel" className="pointer-events-none absolute left-1/2 top-1/2 w-[13rem] max-w-none -translate-x-1/2 -translate-y-1/2 md:w-[15rem]" />
           </Link>
 
           <button
@@ -97,15 +96,20 @@ function Navegacion() {
             type="button"
             aria-expanded={menuAbierto}
             aria-controls="menu-principal"
-            className={`${perfil} min-h-11 md:hidden`}
+            className={`${perfil} grid size-11 shrink-0 place-items-center p-0 md:hidden`}
             onClick={() => setMenuAbierto(!menuAbierto)}
           >
-            {menuAbierto ? "Cerrar menú" : "Menú"}
+            <span className="sr-only">{menuAbierto ? "Cerrar menú" : "Menú"}</span>
+            <span aria-hidden="true" className="relative block h-5 w-6">
+              <span className={`absolute left-0 top-1/2 h-0.5 w-full rounded-full bg-current transition-transform duration-180 motion-reduce:transition-none ${menuAbierto ? "rotate-45" : "-translate-y-2"}`} />
+              <span className={`absolute left-0 top-1/2 h-0.5 w-full rounded-full bg-current ${menuAbierto ? "opacity-0" : ""}`} />
+              <span className={`absolute left-0 top-1/2 h-0.5 w-full rounded-full bg-current transition-transform duration-180 motion-reduce:transition-none ${menuAbierto ? "-rotate-45" : "translate-y-2"}`} />
+            </span>
           </button>
 
           <div
             id="menu-principal"
-            className={`${menuAbierto ? "flex" : "hidden"} absolute inset-x-0 top-full max-h-[calc(100dvh-4rem)] flex-col gap-2 overflow-y-auto border-t border-white/20 bg-marca p-4 shadow-flotante md:static md:flex md:max-h-none md:flex-row md:items-center md:gap-3 md:overflow-visible md:border-0 md:p-0 md:shadow-none`}
+            className={`${menuAbierto ? "flex" : "hidden"} absolute right-4 top-[calc(100%-0.25rem)] w-72 max-w-[calc(100%-2rem)] max-h-[calc(100dvh-4rem)] flex-col gap-2 overflow-y-auto rounded-tarjeta border border-white/20 bg-marca p-3 shadow-flotante md:static md:flex md:w-auto md:max-w-none md:max-h-none md:flex-row md:items-center md:gap-3 md:overflow-visible md:border-0 md:p-0 md:shadow-none`}
           >
             <EnlaceNav to="/home" onClick={cerrarMenu}>Explorar clubes</EnlaceNav>
             {usuario && <EnlaceNav to="/reservas" onClick={cerrarMenu}>Mis reservas</EnlaceNav>}
