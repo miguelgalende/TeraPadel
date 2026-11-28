@@ -6,7 +6,7 @@ import LoginModal from "../auth/LoginModal";
 import RegisterModal from "../auth/RegisterModal";
 import { Button } from "../ui/Button";
 
-const enlace = "flex min-h-11 items-center rounded-control px-3 text-sm font-semibold transition-colors duration-180 motion-reduce:transition-none";
+const enlace = "flex min-h-11 items-center rounded-control px-3 text-sm font-semibold transition-colors duration-180 motion-reduce:transition-none md:px-2 lg:px-3";
 const perfil = "rounded-control border border-white/40 px-3 text-sm font-semibold text-white hover:bg-white/10";
 
 function EnlaceNav({ to, children, onClick }) {
@@ -87,7 +87,7 @@ function Navegacion() {
           }}
           className="relative mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8"
         >
-          <Link to="/" onClick={cerrarMenu} className="flex h-12 w-44 max-w-[52vw] shrink-0 items-center rounded-control md:w-52">
+          <Link to="/" onClick={cerrarMenu} className="flex h-14 w-56 max-w-[65vw] shrink-0 items-center rounded-control lg:w-[15.5rem]">
             <img src={logo} alt="TeraPadel" width="246" height="56" className="h-auto max-h-full w-full object-contain object-left" />
           </Link>
 
@@ -109,7 +109,7 @@ function Navegacion() {
 
           <div
             id="menu-principal"
-            className={`${menuAbierto ? "flex" : "hidden"} absolute right-4 top-[calc(100%-0.25rem)] w-72 max-w-[calc(100%-2rem)] max-h-[calc(100dvh-4rem)] flex-col gap-2 overflow-y-auto rounded-tarjeta border border-white/20 bg-marca p-3 shadow-flotante md:static md:flex md:w-auto md:max-w-none md:max-h-none md:flex-row md:items-center md:gap-3 md:overflow-visible md:border-0 md:p-0 md:shadow-none`}
+            className={`${menuAbierto ? "flex" : "hidden"} absolute right-4 top-[calc(100%-0.25rem)] w-72 max-w-[calc(100%-2rem)] max-h-[calc(100dvh-4rem)] flex-col gap-2 overflow-y-auto rounded-tarjeta border border-white/20 bg-marca p-3 shadow-flotante md:static md:flex md:w-auto md:max-w-none md:max-h-none md:flex-row md:items-center md:overflow-visible md:border-0 md:p-0 md:shadow-none lg:gap-3`}
           >
             <EnlaceNav to="/home" onClick={cerrarMenu}>Explorar clubes</EnlaceNav>
             {usuario && <EnlaceNav to="/reservas" onClick={cerrarMenu}>Mis reservas</EnlaceNav>}
