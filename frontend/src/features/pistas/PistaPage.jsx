@@ -14,40 +14,38 @@ import { getPista } from "../../services/pistasService";
 import { crearReserva } from "../../services/reservasService";
 import { fechaLocal, finDelBloque, formatearFecha, intervalo } from "../../utils/dateUtils";
 
-const tramos = [
-  { nombre: "Mañana", inicio: 0, fin: 12 },
-  { nombre: "Tarde", inicio: 12, fin: 20 },
-  { nombre: "Noche", inicio: 20, fin: 24 },
-];
-
 function Horarios({ horario, ocupadas, seleccion, pasada, seleccionar, guardando }) {
-  return tramos.map(({ nombre, inicio, fin }) => {
-    const horas = horario.filter((hora) => {
-      const numero = Number(hora.split(":")[0]);
-      return numero >= inicio && numero < fin;
-    });
+  return (
+    <fieldset className="mt-5 min-w-0">
+      <legend className="mb-2 text-base font-semibold">Horarios de la pista</legend>
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-5">
+        {horario.map((hora) => (
+          <HourButton
+            key={hora}
+            time={hora}
+            busy={ocupadas.includes(hora)}
+            past={pasada(hora)}
+            selected={seleccion.includes(hora)}
+            disabled={guardando}
+            onClick={seleccionar}
+          />
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
-    if (!horas.length) return null;
-
-    return (
-      <fieldset key={nombre} className="mt-5 min-w-0">
-        <legend className="mb-2 text-base font-semibold">{nombre}</legend>
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-5">
-          {horas.map((hora) => (
-            <HourButton
-              key={hora}
-              time={hora}
-              busy={ocupadas.includes(hora)}
-              past={pasada(hora)}
-              selected={seleccion.includes(hora)}
-              disabled={guardando}
-              onClick={seleccionar}
-            />
-          ))}
-        </div>
-      </fieldset>
-    );
-  });
+function NormasReserva() {
+  return (
+    <Card as="section" aria-labelledby="titulo-normas" className="border border-slate-200 border-l-4 border-l-marca bg-fondo p-4 sm:p-5">
+      <h2 id="titulo-normas" className="text-2xl font-bold">Normas de reserva</h2>
+      <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-secundario marker:text-marca">
+        <li><strong className="text-marca">Una reserva por pista y franja horaria.</strong> Puedes elegir los bloques marcados como libres.</li>
+        <li><strong className="text-marca">Hasta 3 bloques consecutivos.</strong> Cada bloque dura 30 minutos y puedes reservar hasta 90 minutos seguidos.</li>
+        <li>Inicia sesión para confirmar. Puedes consultar o cancelar tus próximas reservas en <Link to="/reservas" className="font-semibold text-marca underline underline-offset-4">Mis reservas</Link>.</li>
+      </ul>
+    </Card>
+  );
 }
 
 function ReservaPista({ pista, setPista }) {
@@ -184,36 +182,36 @@ function ReservaPista({ pista, setPista }) {
           {!fecha && <p className="mt-5 text-secundario">Selecciona una fecha para ver los horarios.</p>}
           {fecha && !horario.length && <p className="mt-5 text-secundario">Esta pista todavía no tiene horarios configurados.</p>}
           {fecha && horario.length > 0 && (
-            <>
-              <p className="mt-5 text-sm text-secundario">Elige hasta tres bloques consecutivos de 30 minutos.</p>
-              <Horarios horario={horario} ocupadas={[...ocupadas, ...bloqueadas]} seleccion={seleccion} pasada={horaPasada} seleccionar={seleccionar} guardando={guardando} />
-            </>
+            <Horarios horario={horario} ocupadas={[...ocupadas, ...bloqueadas]} seleccion={seleccion} pasada={horaPasada} seleccionar={seleccionar} guardando={guardando} />
           )}
         </Card>
 
-        <Card as="section" aria-labelledby="titulo-resumen" className="border border-slate-200 p-4 sm:p-6 lg:sticky lg:top-20">
-          <h2 id="titulo-resumen" className="text-3xl font-bold">Tu reserva</h2>
-          <dl className="my-5 grid gap-3 text-sm">
-            <div><dt className="font-semibold">Club</dt><dd className="break-words text-secundario">
-              {club?.nombreClub || (idClub && club === null ? "Cargando club…" : "Club no disponible")}
-            </dd></div>
-            <div><dt className="font-semibold">Pista</dt><dd className="break-words text-secundario">{pista.nombrePista}</dd></div>
-            <div><dt className="font-semibold">Fecha</dt><dd className="text-secundario">{fecha ? formatearFecha(fecha) : "Por elegir"}</dd></div>
-            <div><dt className="font-semibold">Horario</dt><dd className="text-secundario">{inicio ? intervalo(inicio, fin) : "Por elegir"}</dd></div>
-          </dl>
-          {club === false && <Button variant="ghost" className="mb-2" onClick={() => {
-            setClub(null);
-            setIntentoClub((actual) => actual + 1);
-          }}>Reintentar datos del club</Button>}
-          <Button className="w-full" loading={guardando} disabled={!inicio} onClick={confirmar}>
-            {guardando ? "Confirmando…" : "Confirmar reserva"}
-          </Button>
-          {inicio && <Button variant="ghost" className="mt-2 w-full" disabled={guardando} onClick={() => {
-            setSeleccion([]);
-            setAviso(null);
-          }}>Limpiar selección</Button>}
-          {aviso?.tone === "success" && <Link to="/reservas" className="mt-3 inline-flex min-h-11 items-center font-semibold underline">Ir a Mis reservas</Link>}
-        </Card>
+        <div className="grid gap-4 lg:sticky lg:top-20">
+          <NormasReserva />
+          <Card as="section" aria-labelledby="titulo-resumen" className="border border-slate-200 p-4 sm:p-6">
+            <h2 id="titulo-resumen" className="text-3xl font-bold">Tu reserva</h2>
+            <dl className="my-5 grid gap-3 text-sm">
+              <div><dt className="font-semibold">Club</dt><dd className="break-words text-secundario">
+                {club?.nombreClub || (idClub && club === null ? "Cargando club…" : "Club no disponible")}
+              </dd></div>
+              <div><dt className="font-semibold">Pista</dt><dd className="break-words text-secundario">{pista.nombrePista}</dd></div>
+              <div><dt className="font-semibold">Fecha</dt><dd className="text-secundario">{fecha ? formatearFecha(fecha) : "Por elegir"}</dd></div>
+              <div><dt className="font-semibold">Horario</dt><dd className="text-secundario">{inicio ? intervalo(inicio, fin) : "Por elegir"}</dd></div>
+            </dl>
+            {club === false && <Button variant="ghost" className="mb-2" onClick={() => {
+              setClub(null);
+              setIntentoClub((actual) => actual + 1);
+            }}>Reintentar datos del club</Button>}
+            <Button className="w-full" loading={guardando} disabled={!inicio} onClick={confirmar}>
+              {guardando ? "Confirmando…" : "Confirmar reserva"}
+            </Button>
+            {inicio && <Button variant="ghost" className="mt-2 w-full" disabled={guardando} onClick={() => {
+              setSeleccion([]);
+              setAviso(null);
+            }}>Limpiar selección</Button>}
+            {aviso?.tone === "success" && <Link to="/reservas" className="mt-3 inline-flex min-h-11 items-center font-semibold underline">Ir a Mis reservas</Link>}
+          </Card>
+        </div>
       </div>
       <Toast {...aviso} onClose={() => setAviso(null)} />
     </>

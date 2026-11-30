@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { getUser } from "../../services/authService";
 import { getClub } from "../../services/clubesService";
@@ -24,8 +24,13 @@ test("valida los bloques, confirma el intervalo y actualiza las horas ocupadas",
   render(<MemoryRouter initialEntries={[{ pathname: "/pista", state: { pista } }]}><PistaPage /></MemoryRouter>);
 
   expect(await screen.findAllByText("Club Central")).toHaveLength(2);
+  const normas = screen.getByRole("region", { name: "Normas de reserva" });
+  expect(within(normas).getByText("Una reserva por pista y franja horaria.")).toBeInTheDocument();
+  expect(within(normas).getByText("Hasta 3 bloques consecutivos.")).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: fecha } });
-  expect(screen.getByRole("group", { name: "Mañana" })).toBeInTheDocument();
+  const horarios = screen.getByRole("group", { name: "Horarios de la pista" });
+  expect(within(horarios).getAllByRole("button")).toHaveLength(6);
+  expect(screen.queryByRole("group", { name: /mañana|tarde|noche/i })).toBeNull();
   expect(screen.getByRole("button", { name: "15:00 Ocupada" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "22:30 Libre" }));
   fireEvent.click(screen.getByRole("button", { name: "23:30 Libre" }));
