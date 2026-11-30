@@ -25,6 +25,7 @@ import java.util.List;
 
 @Service("servicioReservas")
 public class ReservaServiceImpl implements ReservaService {
+        private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ReservaServiceImpl.class);
         private static final String CANCELADA = "CANCELADA";
         private static final String CANCELANDO = "CANCELANDO";
 
@@ -93,6 +94,9 @@ public class ReservaServiceImpl implements ReservaService {
                 if (CANCELADA.equals(reserva.getEstadoReserva()) || CANCELANDO.equals(reserva.getEstadoReserva())) {
                         throw new IllegalStateException("No se puede modificar una reserva cancelada");
                 }
+                if (!reserva.getInicioReserva().isAfter(Disponibilidad.ahora())) {
+                        throw new IllegalStateException("Solo se pueden cambiar reservas que todavía no han empezado");
+                }
                 String nuevoEstado = data.getEstadoReserva() == null ? reserva.getEstadoReserva()
                                 : estadoActivo(data.getEstadoReserva());
 
@@ -102,6 +106,9 @@ public class ReservaServiceImpl implements ReservaService {
                 LocalDateTime nuevoInicio = data.getInicioReserva();
                 LocalDateTime nuevoFin = data.getFinReserva();
                 validarRangoHorario(nuevoInicio, nuevoFin);
+                if (!nuevoInicio.isAfter(Disponibilidad.ahora())) {
+                        throw new IllegalArgumentException("Elige un horario futuro");
+                }
 
                 String fechaAntigua = reserva.getInicioReserva().toLocalDate().toString();
                 List<String> bloquesAntiguos = generarBloques(reserva.getInicioReserva(), reserva.getFinReserva());
@@ -111,10 +118,11 @@ public class ReservaServiceImpl implements ReservaService {
                 List<String> bloquesNuevos = generarBloques(nuevoInicio, nuevoFin);
                 String idPistaNueva = data.getIdPista();
 
-                liberarBloques(idPistaAntigua, fechaAntigua, bloquesAntiguos);
-
-                if (!reclamarBloques(pista, nuevoInicio, bloquesNuevos)) {
-                        reclamarBloques(idPistaAntigua, fechaAntigua, bloquesAntiguos);
+                boolean mismaPistaYFecha = idPistaAntigua.equals(idPistaNueva) && fechaAntigua.equals(fechaNueva);
+                var aReclamar = mismaPistaYFecha ? bloquesNuevos.stream().filter(b -> !bloquesAntiguos.contains(b)).toList() : bloquesNuevos;
+                var aLiberar = mismaPistaYFecha ? bloquesAntiguos.stream().filter(b -> !bloquesNuevos.contains(b)).toList() : bloquesAntiguos;
+                if (!Disponibilidad.programada(pista, nuevoInicio.toLocalDate(), bloquesNuevos)
+                                || (!aReclamar.isEmpty() && !reclamarBloques(pista, nuevoInicio, aReclamar))) {
                         throw new ReservaConflictoException("Alguno de los nuevos horarios ya está reservado ese día");
                 }
 
@@ -123,14 +131,18 @@ public class ReservaServiceImpl implements ReservaService {
                 reserva.setFinReserva(nuevoFin);
                 reserva.setEstadoReserva(nuevoEstado);
 
+                Reserva actualizada;
                 try {
-                        Reserva actualizada = reservaMongoRepository.save(reserva);
-                        return convert(actualizada);
+                        actualizada = reservaMongoRepository.save(reserva);
                 } catch (RuntimeException ex) {
-                        liberarBloques(idPistaNueva, fechaNueva, bloquesNuevos);
-                        reclamarBloques(idPistaAntigua, fechaAntigua, bloquesAntiguos);
+                        if (!aReclamar.isEmpty()) liberarBloques(idPistaNueva, fechaNueva, aReclamar);
                         throw ex;
                 }
+                if (!aLiberar.isEmpty()) {
+                        liberarBloques(idPistaAntigua, fechaAntigua, aLiberar);
+                        notificarEspera(idPistaAntigua, fechaAntigua);
+                }
+                return convert(actualizada);
         }
 
         @Override
@@ -153,11 +165,14 @@ public class ReservaServiceImpl implements ReservaService {
                 Reserva reserva = reservaMongoRepository.findById(id)
                                 .orElseThrow(() -> new RecursoNoEncontradoException("Reserva no encontrada"));
 
-                verificarPropietarioOAdmin(actual, reserva.getIdUsuario());
+                boolean responsable = "CLUB_MANAGER".equals(actual.getRolUsuario()) && actual.getClubesGestionados() != null
+                                && pistaMongoRepository.findById(reserva.getIdPista())
+                                        .map(p -> actual.getClubesGestionados().contains(p.getIdClub())).orElse(false);
+                if (!responsable) verificarPropietarioOAdmin(actual, reserva.getIdUsuario());
                 if (CANCELADA.equals(reserva.getEstadoReserva())) return;
 
                 if (!CANCELANDO.equals(reserva.getEstadoReserva())) {
-                        if (reserva.getFinReserva().isBefore(LocalDateTime.now())) {
+                        if (reserva.getFinReserva().isBefore(Disponibilidad.ahora())) {
                                 throw new IllegalStateException("No se pueden cancelar reservas pasadas");
                         }
                         Query activa = Query.query(Criteria.where("_id").is(id)
@@ -179,6 +194,27 @@ public class ReservaServiceImpl implements ReservaService {
                 mongoTemplate.updateFirst(porLiberar, liberar, Pista.class);
                 Query pendiente = Query.query(Criteria.where("_id").is(id).and("estadoReserva").is(CANCELANDO));
                 mongoTemplate.updateFirst(pendiente, Update.update("estadoReserva", CANCELADA), Reserva.class);
+                notificarEspera(reserva.getIdPista(), fecha);
+        }
+
+        private void notificarEspera(String idPista, String fecha) {
+                try {
+                        var pista = pistaMongoRepository.findById(idPista).orElse(null);
+                        if (pista == null) return;
+                        var ahora = Disponibilidad.ahora();
+                        var dia = java.time.LocalDate.parse(fecha);
+                        var consulta = Query.query(Criteria.where("idPista").is(idPista).and("notificadaEn").is(null)
+                                        .and("inicio").gte(dia.atStartOfDay()).lt(dia.plusDays(1).atStartOfDay()));
+                        var libres = mongoTemplate.find(consulta, AvisoDisponibilidad.class).stream()
+                                        .filter(a -> Disponibilidad.libre(pista, a.inicio(), a.bloques(), ahora))
+                                        .map(AvisoDisponibilidad::id).toList();
+                        if (!libres.isEmpty()) {
+                                mongoTemplate.updateMulti(Query.query(Criteria.where("_id").in(libres).and("notificadaEn").is(null)),
+                                                Update.update("notificadaEn", ahora), AvisoDisponibilidad.class);
+                        }
+                } catch (RuntimeException fallo) {
+                        LOG.warn("No se pudieron actualizar los avisos de disponibilidad", fallo);
+                }
         }
 
         private String estadoActivo(String estado) {
@@ -188,18 +224,11 @@ public class ReservaServiceImpl implements ReservaService {
                 return estado != null ? estado : "ACTIVA";
         }
 
-        private boolean reclamarBloques(String idPista, String fecha, List<String> bloques) {
-                return reclamarBloques(Criteria.where("_id").is(idPista), fecha, bloques);
-        }
-
         private boolean reclamarBloques(Pista pista, LocalDateTime inicio, List<String> bloques) {
                 String fecha = inicio.toLocalDate().toString();
-                String dia = String.valueOf(inicio.getDayOfWeek().getValue());
                 var semanal = pista.getHorarioSemanal();
                 var bloqueos = pista.getBloqueosPorDia();
-                var horario = semanal != null && semanal.containsKey(dia) ? semanal.get(dia) : pista.getHorario();
-                if ((horario != null && !horario.containsAll(bloques))
-                                || (bloqueos != null && bloqueos.getOrDefault(fecha, List.of()).stream().anyMatch(bloques::contains))) {
+                if (!Disponibilidad.programada(pista, inicio.toLocalDate(), bloques)) {
                         return false;
                 }
                 return reclamarBloques(Criteria.where("_id").is(pista.getIdPista())

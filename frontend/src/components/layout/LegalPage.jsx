@@ -38,9 +38,10 @@ const documentos = {
         <dl className="grid gap-3">
           <div><dt className="font-semibold">token</dt><dd>Identificador de autenticación que se envía a la API al usar funciones que requieren una cuenta.</dd></div>
           <div><dt className="font-semibold">usuario</dt><dd>Datos del perfil que la interfaz utiliza para mostrar la cuenta y sus opciones.</dd></div>
+          <div><dt className="font-semibold">terapadel-favoritos</dt><dd>Identificadores de los clubes que marcas como favoritos. Puedes quitarlos desde el catálogo.</dd></div>
         </dl>
       )],
-      ["Cómo eliminar estos datos", <p>Permanecen en este navegador entre visitas. Puedes quitarlos al cerrar sesión o al borrar los datos del sitio en los ajustes del navegador. La aplicación también los retira cuando detecta que la sesión ha caducado.</p>],
+      ["Cómo eliminar estos datos", <p>La sesión se borra al cerrarla o cuando la aplicación detecta que ha caducado. Los favoritos se conservan en este navegador entre visitas y puedes desmarcarlos en el catálogo. Los ajustes del navegador permiten borrar todos los datos del sitio.</p>],
       ["Recursos de terceros", <p>Las tipografías y fotografías externas se solicitan a sus proveedores. Para más información sobre estas conexiones, consulta la <Link className={estiloEnlace} to="/privacidad">política de privacidad</Link>.</p>],
     ],
   },

@@ -21,3 +21,7 @@ export const actualizarReserva = async (data) => {
     body: JSON.stringify(data),
   });
 };
+
+export const listarEspera = () => api("/lista-espera");
+export const apuntarEspera = (datos) => api("/lista-espera", { method: "POST", body: JSON.stringify(datos) });
+export const quitarEspera = (id) => api("/lista-espera/" + id, { method: "DELETE" });

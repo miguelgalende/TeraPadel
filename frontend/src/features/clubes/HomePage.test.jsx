@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { listarClubs } from "../../services/clubesService";
-import { getPista, listarPistasDeClub } from "../../services/pistasService";
+import { buscarDisponibilidad, getPista, listarPistasDeClub } from "../../services/pistasService";
 import HomePage from "./HomePage";
 
 jest.mock("../../services/clubesService");
@@ -9,7 +9,7 @@ jest.mock("../../services/pistasService");
 
 function DestinoReserva() {
   const { state } = useLocation();
-  return <h1>{state.pista.nombrePista}</h1>;
+  return <><h1>{state.pista.nombrePista}</h1>{state.sugerencia && <p>{state.sugerencia.fecha} {state.sugerencia.hora}</p>}</>;
 }
 
 function mostrarHome() {
@@ -65,4 +65,28 @@ test("distingue un error de red de un catálogo vacío y permite reintentar", as
   expect(await screen.findByRole("alert")).toHaveTextContent("No se pudieron cargar los clubes");
   fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
   expect(await screen.findByRole("heading", { name: "Todavía no hay clubes disponibles" })).toBeInTheDocument();
+});
+
+test("filtra pistas disponibles, conserva la fecha sugerida y guarda favoritos en el navegador", async () => {
+  localStorage.clear();
+  const reservas = [{ idClub: "c1", idPista: "p1", hora: "18:30" }];
+  const pista = { idPista: "p1", nombrePista: "Pista Norte" };
+  listarClubs.mockResolvedValue([
+    { idClub: "c1", nombreClub: "Club Norte" },
+    { idClub: "c2", nombreClub: "Club Sur" },
+  ]);
+  buscarDisponibilidad.mockResolvedValue(reservas);
+  listarPistasDeClub.mockImplementation(async (id) => id === "c1" ? [pista] : []);
+  getPista.mockResolvedValue(pista);
+  mostrarHome();
+
+  fireEvent.click(await screen.findByRole("button", { name: "Club favorito: Club Norte" }));
+  expect(JSON.parse(localStorage.getItem("terapadel-favoritos"))).toEqual(["c1"]);
+  fireEvent.change(screen.getByLabelText("Fecha de juego"), { target: { value: "2099-12-30" } });
+  fireEvent.click(screen.getByRole("button", { name: "Buscar horarios libres" }));
+  expect(await screen.findByText("Libre a las 18:30")).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Club Sur" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Reservar Pista Norte" }));
+  expect(await screen.findByText("2099-12-30 18:30")).toBeInTheDocument();
+  localStorage.clear();
 });

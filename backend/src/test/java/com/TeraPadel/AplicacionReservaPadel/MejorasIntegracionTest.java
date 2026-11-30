@@ -129,7 +129,7 @@ class MejorasIntegracionTest {
             var fecha = LocalDate.now().plusDays(2);
             enviar(put("/api/pistas/" + idPista).with(user("admin").roles("ADMIN")),
                     Map.of("nombrePista", "Pista actualizada", "imagenPista", imagen,
-                            "horarioSemanal", Map.of(String.valueOf(fecha.getDayOfWeek().getValue()), List.of("10:00", "10:30")),
+                            "horarioSemanal", Map.of(String.valueOf(fecha.getDayOfWeek().getValue()), List.of("10:00", "10:30", "11:00")),
                             "bloqueosPorDia", Map.of(fecha.toString(), List.of("10:30"))))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.nombrePista").value("Pista actualizada"));
 
@@ -140,6 +140,25 @@ class MejorasIntegracionTest {
             var datos = Map.of("idPista", idPista, "idUsuario", usuario.getIdUsuario(),
                     "inicioReserva", fecha + "T10:00:00", "finReserva", fecha + "T10:30:00");
             String idReserva = campo(enviar(conToken(post("/api/reservas/crear"), token), datos).andExpect(status().isOk()), "idReserva");
+            mvc.perform(get("/api/pistas/disponibilidad").param("fecha", fecha.toString()).param("desde", "10:00").param("bloques", "1"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$[0].hora").value("11:00"));
+            enviar(conToken(post("/api/lista-espera"), token),
+                    Map.of("idPista", idPista, "inicio", fecha + "T10:00:00", "bloques", 1))
+                    .andExpect(status().isNoContent());
+
+            var cambio = new java.util.HashMap<String, String>(bloqueo);
+            cambio.put("idReserva", idReserva);
+            enviar(conToken(put("/api/reservas/actualizar"), token), cambio).andExpect(status().isConflict());
+            mvc.perform(conToken(get("/api/reservas/usuario/" + usuario.getIdUsuario()), token))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].inicioReserva").value(fecha + "T10:00:00"));
+            cambio.put("inicioReserva", fecha + "T11:00:00");
+            cambio.put("finReserva", fecha + "T11:30:00");
+            enviar(conToken(put("/api/reservas/actualizar"), token), cambio).andExpect(status().isOk());
+            var respuestaEspera = mvc.perform(conToken(get("/api/lista-espera"), token))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$[0].disponible").value(true))
+                    .andExpect(jsonPath("$[0].notificadaEn").isNotEmpty()).andReturn().getResponse();
+            var idAviso = json.readTree(respuestaEspera.getContentAsByteArray()).get(0).get("id").asText();
+            mvc.perform(conToken(delete("/api/lista-espera/" + idAviso), token)).andExpect(status().isNoContent());
             mvc.perform(conToken(delete("/api/reservas/eliminar/" + idReserva), token)).andExpect(status().isNoContent());
             mvc.perform(conToken(get("/api/reservas/usuario/" + usuario.getIdUsuario()), token))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].estadoReserva").value("CANCELADA"));
@@ -148,6 +167,16 @@ class MejorasIntegracionTest {
             enviar(conToken(post("/api/reservas/crear"), token), datos).andExpect(status().isConflict());
             mvc.perform(get("/api/admin/dashboard").with(user("admin").roles("ADMIN")))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.reservasCanceladas").isNumber());
+            enviar(put("/api/admin/gestores/" + usuario.getIdUsuario()).with(user("admin").roles("ADMIN")), List.of(idClub))
+                    .andExpect(status().isNoContent());
+            mvc.perform(conToken(get("/api/admin/clubes-gestionados/" + idClub + "/reservas"), token))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.page.totalElements").value(2));
+            mvc.perform(conToken(get("/api/admin/clubes-gestionados/otro-club/reservas"), token))
+                    .andExpect(status().isForbidden());
+            mvc.perform(conToken(get("/api/reservas/listar"), token)).andExpect(status().isForbidden());
+            enviar(conToken(put("/api/clubs/otro-club"), token),
+                    Map.of("nombreClub", "Club ajeno", "direccionClub", "Calle", "telefonoClub", "600000000", "imagenClub", imagen))
+                    .andExpect(status().isForbidden());
         } finally {
             if (idPista != null) {
                 reservas.deleteAll(reservas.findByIdPista(idPista));

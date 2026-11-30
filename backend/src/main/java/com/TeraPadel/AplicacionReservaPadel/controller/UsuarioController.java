@@ -85,6 +85,7 @@ public class UsuarioController {
                 usuario.getApellidosUsuario(),
                 usuario.getTelefonoUsuario(),
                 usuario.getEmailUsuario(),
-                usuario.getRolUsuario());
+                usuario.getRolUsuario(),
+                usuario.getClubesGestionados() == null ? List.of() : usuario.getClubesGestionados());
     }
 }

@@ -4,7 +4,7 @@ import { Button } from "./Button";
 import { Card } from "./Card";
 import { ImagenConFallback } from "./ImagenConFallback";
 
-export function ClubCard({ club, pistas, abierto, onClick, children }) {
+export function ClubCard({ club, pistas, abierto, onClick, favorito, alternarFavorito, children }) {
   const panel = useId();
   const [visitado, setVisitado] = useState(false);
   const cantidad = pistas?.datos?.length;
@@ -18,6 +18,9 @@ export function ClubCard({ club, pistas, abierto, onClick, children }) {
       />
       <div className="flex flex-wrap items-start justify-between gap-2 px-5 pt-5">
         <h3 className="min-w-0 break-words text-3xl font-bold">{club.nombreClub}</h3>
+        <Button variant="ghost" aria-pressed={favorito} aria-label={"Club favorito: " + club.nombreClub} onClick={alternarFavorito} className="px-3 text-lg">
+          <span aria-hidden="true">{favorito ? "★" : "☆"}</span>
+        </Button>
         <Badge>{cantidad === undefined ? pistas?.error ? "Pistas sin confirmar" : "Cargando pistas…" : `${cantidad} ${cantidad === 1 ? "pista" : "pistas"}`}</Badge>
       </div>
       <div className="px-5 pb-5 pt-2">

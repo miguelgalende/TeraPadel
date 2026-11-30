@@ -119,7 +119,7 @@ function Navegacion() {
           >
             <EnlaceNav to="/home" onClick={cerrarMenu}>Explorar clubes</EnlaceNav>
             {usuario && <EnlaceNav to="/reservas" onClick={cerrarMenu}>Mis reservas</EnlaceNav>}
-            {usuario?.rolUsuario === "ADMIN" && <EnlaceNav to="/admin" onClick={cerrarMenu}>Administración</EnlaceNav>}
+            {["ADMIN", "CLUB_MANAGER"].includes(usuario?.rolUsuario) && <EnlaceNav to="/admin" onClick={cerrarMenu}>Administración</EnlaceNav>}
 
             {usuario ? (
               <details ref={cuenta} className="relative" onBlur={(evento) => {

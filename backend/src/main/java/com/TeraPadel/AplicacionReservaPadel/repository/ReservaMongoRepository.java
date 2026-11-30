@@ -20,6 +20,7 @@ public interface ReservaMongoRepository extends MongoRepository<Reserva, String>
     Page<Reserva> findByIdUsuario(String idUsuario, Pageable pageable);
 
     List<Reserva> findByIdPista(String idPista);
+    Page<Reserva> findByIdPistaIn(List<String> pistas, Pageable pageable);
 
     long countByEstadoReserva(String estadoReserva);
 

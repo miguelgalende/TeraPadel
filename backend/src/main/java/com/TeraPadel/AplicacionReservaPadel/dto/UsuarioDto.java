@@ -15,4 +15,5 @@ public class UsuarioDto {
     private String telefonoUsuario;
     private String emailUsuario;
     private String rolUsuario;
+    private java.util.List<String> clubesGestionados;
 }

@@ -32,4 +32,6 @@ public class Usuario {
 
     private String versionCredencial;
 
+    private java.util.List<String> clubesGestionados;
+
 }

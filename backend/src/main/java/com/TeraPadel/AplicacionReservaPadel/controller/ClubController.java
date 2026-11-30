@@ -2,6 +2,7 @@ package com.TeraPadel.AplicacionReservaPadel.controller;
 
 import com.TeraPadel.AplicacionReservaPadel.dto.ClubDto;
 import com.TeraPadel.AplicacionReservaPadel.service.ClubService;
+import com.TeraPadel.AplicacionReservaPadel.service.PermisosClub;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -15,9 +16,11 @@ import jakarta.validation.Valid;
 public class ClubController {
 
     private final ClubService clubService;
+    private final PermisosClub permisos;
 
-    public ClubController(ClubService clubService) {
+    public ClubController(ClubService clubService, PermisosClub permisos) {
         this.clubService = clubService;
+        this.permisos = permisos;
     }
 
     // Publico: cualquiera puede ver los clubs para explorar la app.
@@ -46,6 +49,7 @@ public class ClubController {
 
     @PutMapping("/{idClub}")
     public ClubDto actualizar(@PathVariable String idClub, @Valid @RequestBody ClubDto datos) {
+        permisos.verificarClub(idClub);
         return clubService.actualizar(idClub, datos);
     }
 }

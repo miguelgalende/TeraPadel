@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { getUser } from "../../services/authService";
 import { getClub } from "../../services/clubesService";
 import { getPista } from "../../services/pistasService";
-import { crearReserva } from "../../services/reservasService";
+import { actualizarReserva, crearReserva } from "../../services/reservasService";
 import PistaPage from "./PistaPage";
 
 jest.mock("../../services/authService");
@@ -65,4 +65,22 @@ test("conserva la fecha y consulta de nuevo la pista si el servidor devuelve un 
   expect(await screen.findByRole("button", { name: "09:00 Ocupada" })).toBeDisabled();
   expect(screen.getByLabelText("Fecha")).toHaveValue(fecha);
   expect(getPista).toHaveBeenCalledWith("p2");
+});
+
+test("confirma el cambio de una reserva con el horario sugerido", async () => {
+  const pista = { idPista: "p2", nombrePista: "Pista norte", horario: ["09:00", "09:30"] };
+  getUser.mockReturnValue({ idUsuario: "u1" });
+  actualizarReserva.mockResolvedValue({ idReserva: "r1" });
+  render(<MemoryRouter initialEntries={[{ pathname: "/pista", state: {
+    pista, cambio: { idReserva: "r1", idPista: "p1" },
+    sugerencia: { fecha: "2099-12-30", hora: "09:00", bloques: 2 },
+  } }]}><PistaPage /></MemoryRouter>);
+
+  expect(screen.getByRole("button", { name: "09:00 Seleccionada" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar cambio" }));
+  expect(await screen.findByText("Reserva modificada. Puedes consultarla en Mis reservas.")).toBeInTheDocument();
+  expect(actualizarReserva).toHaveBeenCalledWith(expect.objectContaining({
+    idReserva: "r1", idPista: "p2", inicioReserva: "2099-12-30T09:00:00", finReserva: "2099-12-30T10:00:00",
+  }));
+  expect(screen.getByRole("button", { name: "Añadir al calendario" })).toBeInTheDocument();
 });

@@ -18,3 +18,7 @@ export async function eliminarPista(id) {
 export async function getPista(id) {
   return api(`/pistas/${id}`);
 }
+
+export function buscarDisponibilidad(filtros) {
+  return api("/pistas/disponibilidad?" + new URLSearchParams(filtros));
+}

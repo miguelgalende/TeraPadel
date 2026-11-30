@@ -8,7 +8,12 @@ export async function crearClub(data) {
 }
 
 export async function listarClubs() {
-  return contenido(await api("/clubs/listar?size=100"));
+  const primera = await api("/clubs/listar?size=100&page=0&sort=nombreClub,asc&sort=idClub,asc");
+  const clubes = [...contenido(primera)];
+  for (let pagina = 1; pagina < (primera?.page?.totalPages ?? 0); pagina++) {
+    clubes.push(...contenido(await api(`/clubs/listar?size=100&page=${pagina}&sort=nombreClub,asc&sort=idClub,asc`)));
+  }
+  return clubes;
 }
 
 export const getClub = async (idClub) => {

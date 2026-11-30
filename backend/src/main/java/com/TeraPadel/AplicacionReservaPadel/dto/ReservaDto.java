@@ -11,6 +11,7 @@ import lombok.Setter;
 @Setter
 
 public class ReservaDto {
+    private String nombreUsuario;
 
     private String idReserva;
 

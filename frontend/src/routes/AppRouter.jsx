@@ -34,7 +34,7 @@ class ErrorPagina extends Component {
 
 function PrivateAdminRoute({ children }) {
   const usuario = getUser();
-  if (!usuario || usuario.rolUsuario !== "ADMIN") {
+  if (!["ADMIN", "CLUB_MANAGER"].includes(usuario?.rolUsuario)) {
     return <Navigate to="/home" />;
   }
   return children;

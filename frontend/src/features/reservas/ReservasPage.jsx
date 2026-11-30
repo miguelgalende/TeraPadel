@@ -10,7 +10,8 @@ import { Toast } from "../../components/ui/Toast";
 import { getUser } from "../../services/authService";
 import { getClub } from "../../services/clubesService";
 import { getPista } from "../../services/pistasService";
-import { eliminarReserva, listarReservasUsuario } from "../../services/reservasService";
+import { eliminarReserva, listarEspera, listarReservasUsuario, quitarEspera } from "../../services/reservasService";
+import { descargarCalendario } from "../../utils/calendario";
 import { formatearFecha, intervalo } from "../../utils/dateUtils";
 
 const estados = {
@@ -37,7 +38,7 @@ async function obtenerReservas(idUsuario) {
   }));
 }
 
-function TarjetaReserva({ reserva, cancelar }) {
+function TarjetaReserva({ reserva, cancelar, editable }) {
   const estado = estados[reserva.estadoReserva];
   return (
     <Card as="article" className="flex min-w-0 flex-col gap-3 border border-slate-200 p-5">
@@ -48,6 +49,15 @@ function TarjetaReserva({ reserva, cancelar }) {
       <p className="break-words font-semibold">{reserva.pista?.nombrePista || "Pista no disponible"}</p>
       <p className="text-sm text-secundario">{formatearFecha(reserva.inicioReserva.slice(0, 10))}</p>
       <p className="text-sm font-semibold tabular-nums">{intervalo(reserva.inicioReserva, reserva.finReserva)}</p>
+      {editable && <div className="flex flex-wrap gap-2">
+        <Link to="/home" state={{ cambio: {
+          idReserva: reserva.idReserva, idPista: reserva.idPista,
+          inicioReserva: reserva.inicioReserva, finReserva: reserva.finReserva,
+        } }} className="inline-flex min-h-11 items-center rounded-control border border-marca px-4 text-sm font-semibold hover:bg-fondo">
+          Cambiar reserva
+        </Link>
+        <Button variant="ghost" onClick={() => descargarCalendario(reserva, reserva.pista, reserva.club)}>Añadir al calendario</Button>
+      </div>}
       {cancelar && (
         <Button
           variant="secondary"
@@ -71,12 +81,83 @@ function Listado({ id, titulo, reservas, cancelar, soloPendientes = false }) {
             <TarjetaReserva
               key={reserva.idReserva}
               reserva={reserva}
+              editable={!soloPendientes && reserva.estadoReserva !== "CANCELADA" && reserva.estadoReserva !== "CANCELANDO"}
               cancelar={reserva.estadoReserva === "CANCELADA" || (soloPendientes && reserva.estadoReserva !== "CANCELANDO")
                 ? undefined : cancelar}
             />
           ))}
         </div>
       ) : <p className="text-secundario">No tienes reservas {titulo.toLowerCase()}.</p>}
+    </section>
+  );
+}
+
+function EsperaUsuario() {
+  const [avisos, setAvisos] = useState([]);
+  const [error, setError] = useState("");
+  const [quitando, setQuitando] = useState(null);
+
+  useEffect(() => {
+    let vigente = true;
+    let enCurso = false;
+    async function consultar() {
+      if (enCurso) return;
+      enCurso = true;
+      try {
+        const datos = await listarEspera();
+        if (vigente && Array.isArray(datos)) {
+          setAvisos(datos);
+          setError("");
+        }
+      } catch {
+        if (vigente) setError("No se pudieron actualizar los avisos.");
+      } finally {
+        enCurso = false;
+      }
+    }
+    consultar();
+    const intervaloConsulta = setInterval(consultar, 30000);
+    return () => { vigente = false; clearInterval(intervaloConsulta); };
+  }, []);
+
+  async function quitar(id) {
+    if (quitando) return;
+    setQuitando(id);
+    setError("");
+    try {
+      await quitarEspera(id);
+      setAvisos((actuales) => actuales.filter((aviso) => aviso.id !== id));
+    } catch (fallo) {
+      setError(fallo.message || "No se pudo quitar el aviso.");
+    } finally {
+      setQuitando(null);
+    }
+  }
+
+  const disponibles = avisos.filter((aviso) => aviso.disponible).length;
+  return (
+    <section aria-labelledby="titulo-espera" className="mt-8">
+      <h2 id="titulo-espera" className="mb-3 text-3xl font-bold">Lista de espera</h2>
+      <p role="status" className="text-sm font-semibold text-exito">{disponibles > 0 && `Franjas libres en tu lista: ${disponibles}.`}</p>
+      {error && <p role="alert" className="text-sm text-error">{error}</p>}
+      {!avisos.length && !error && <p className="text-sm text-secundario">Puedes guardar un aviso desde una pista con un horario ocupado.</p>}
+      <ul className="mt-3 space-y-3">
+        {avisos.map((aviso) => (
+          <Card as="li" key={aviso.id} className="flex flex-wrap items-center justify-between gap-3 border border-slate-200 p-4">
+            <div className="space-y-1">
+              <p className="font-semibold">{aviso.nombrePista}</p>
+              <p className="text-sm text-secundario">{formatearFecha(aviso.inicio.slice(0, 10))} · {aviso.inicio.slice(11, 16)} · {aviso.bloques * 30} min</p>
+              <Badge tone={aviso.disponible ? "success" : "neutral"}>{aviso.disponible ? "Franja libre" : aviso.notificadaEn ? "Se liberó y se volvió a ocupar" : "En espera"}</Badge>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {aviso.disponible && <Link to="/pista" state={{ idPista: aviso.idPista, sugerencia: {
+                fecha: aviso.inicio.slice(0, 10), hora: aviso.inicio.slice(11, 16), bloques: aviso.bloques,
+              } }} className="inline-flex min-h-11 items-center rounded-control bg-lima px-4 text-sm font-semibold">Ver horario</Link>}
+              <Button variant="ghost" loading={quitando === aviso.id} disabled={Boolean(quitando)} onClick={() => quitar(aviso.id)}>Quitar aviso</Button>
+            </div>
+          </Card>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -203,6 +284,7 @@ function ReservasUsuario({ idUsuario }) {
           </div>
         </Modal>
       )}
+      <EsperaUsuario />
       <Toast {...aviso} onClose={() => setAviso(null)} />
     </>
   );

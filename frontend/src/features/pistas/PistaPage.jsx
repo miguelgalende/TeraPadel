@@ -11,7 +11,8 @@ import { Toast } from "../../components/ui/Toast";
 import { getUser } from "../../services/authService";
 import { getClub } from "../../services/clubesService";
 import { getPista } from "../../services/pistasService";
-import { crearReserva } from "../../services/reservasService";
+import { actualizarReserva, apuntarEspera, crearReserva } from "../../services/reservasService";
+import { descargarCalendario } from "../../utils/calendario";
 import { fechaLocal, finDelBloque, formatearFecha, intervalo } from "../../utils/dateUtils";
 
 function Horarios({ horario, ocupadas, seleccion, pasada, seleccionar, guardando }) {
@@ -48,17 +49,83 @@ function NormasReserva() {
   );
 }
 
-function ReservaPista({ pista, setPista }) {
-  const [fecha, setFecha] = useState("");
-  const [seleccion, setSeleccion] = useState([]);
+function horarioParaDia(pista, fecha) {
+  const dia = fecha ? new Date(fecha + "T12:00:00").getDay() || 7 : null;
+  return [...(pista.horarioSemanal?.[dia] ?? pista.horario ?? [])].sort();
+}
+
+function bloquesIniciales(pista, sugerencia) {
+  if (!sugerencia?.hora || !sugerencia.fecha || ![1, 2, 3].includes(sugerencia.bloques)) return [];
+  const primerBloque = new Date(sugerencia.fecha + "T" + sugerencia.hora + ":00Z");
+  if (!Number.isFinite(primerBloque.getTime())) return [];
+  const bloques = Array.from({ length: sugerencia.bloques }, (_, indice) =>
+    new Date(primerBloque.getTime() + indice * 30 * 60000).toISOString().slice(11, 16));
+  const ocupadas = pista.ocupadasPorDia?.[sugerencia.fecha] ?? [];
+  const bloqueadas = pista.bloqueosPorDia?.[sugerencia.fecha] ?? [];
+  const horario = horarioParaDia(pista, sugerencia.fecha);
+  return bloques.every((hora) => horario.includes(hora) && !ocupadas.includes(hora) && !bloqueadas.includes(hora)
+    && new Date(sugerencia.fecha + "T" + hora + ":00") > new Date()) ? bloques : [];
+}
+
+function EsperaPista({ fecha, idPista, horas, avisar }) {
+  const [cargando, setCargando] = useState(false);
+  if (!horas.length) return null;
+
+  async function apuntar(evento) {
+    evento.preventDefault();
+    if (!getUser()) {
+      avisar({ tone: "warning", message: "Inicia sesión para apuntarte a la lista de espera." });
+      return;
+    }
+    const datos = new FormData(evento.currentTarget);
+    setCargando(true);
+    try {
+      await apuntarEspera({ idPista, inicio: fecha + "T" + datos.get("hora") + ":00", bloques: Number(datos.get("bloques")) });
+      avisar({ tone: "success", message: "Franja guardada. Consulta el aviso en Mis reservas si se libera." });
+    } catch (error) {
+      avisar({ tone: "error", message: error.message || "No se pudo guardar el aviso." });
+    } finally {
+      setCargando(false);
+    }
+  }
+
+  return (
+    <details className="mt-5 rounded-control border border-slate-200 p-3">
+      <summary className="cursor-pointer font-semibold">Avisarme si se libera una franja</summary>
+      <form onSubmit={apuntar} className="mt-3 flex flex-wrap items-end gap-3">
+        <label className="text-sm font-semibold">Hora ocupada
+          <select name="hora" className="mt-1 block min-h-11 rounded-control border border-borde bg-superficie px-3">
+            {horas.map((hora) => <option key={hora}>{hora}</option>)}
+          </select>
+        </label>
+        <label className="text-sm font-semibold">Duración
+          <select name="bloques" className="mt-1 block min-h-11 rounded-control border border-borde bg-superficie px-3">
+            <option value="1">30 minutos</option><option value="2">60 minutos</option><option value="3">90 minutos</option>
+          </select>
+        </label>
+        <Button type="submit" variant="secondary" loading={cargando}>Guardar aviso</Button>
+      </form>
+    </details>
+  );
+}
+
+function ReservaPista({ pista, setPista, cambio, sugerencia }) {
+  const [fecha, setFecha] = useState(sugerencia?.fecha || "");
+  const [seleccion, setSeleccion] = useState(() => bloquesIniciales(pista, sugerencia));
+  const [guardada, setGuardada] = useState(null);
+  const cambioCompleto = Boolean(cambio && guardada);
   const [club, setClub] = useState(null);
   const [intentoClub, setIntentoClub] = useState(0);
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState(null);
   const idClub = pista.idClub;
-  const dia = fecha ? new Date(fecha + "T12:00:00").getDay() || 7 : null;
-  const horario = [...(pista.horarioSemanal?.[dia] ?? pista.horario ?? [])].sort();
-  const ocupadas = pista.ocupadasPorDia?.[fecha] ?? [];
+  const horario = horarioParaDia(pista, fecha);
+  const mismoDia = cambio?.idPista === pista.idPista && cambio.inicioReserva?.slice(0, 10) === fecha;
+  const todasOcupadas = pista.ocupadasPorDia?.[fecha] ?? [];
+  const ocupadas = mismoDia ? todasOcupadas.filter((hora) => {
+    const bloque = fecha + "T" + hora + ":00";
+    return bloque < cambio.inicioReserva || bloque >= cambio.finReserva;
+  }) : todasOcupadas;
   const bloqueadas = pista.bloqueosPorDia?.[fecha] ?? [];
   const hoy = fechaLocal();
   const inicio = seleccion.length ? fecha + "T" + seleccion[0] + ":00" : "";
@@ -101,7 +168,7 @@ function ReservaPista({ pista, setPista }) {
   }
 
   async function confirmar() {
-    if (guardando || !inicio) return;
+    if (guardando || cambioCompleto || !inicio) return;
     const usuario = getUser();
     if (!usuario) {
       setAviso({ tone: "warning", message: "Inicia sesión desde el menú para confirmar la reserva." });
@@ -116,13 +183,17 @@ function ReservaPista({ pista, setPista }) {
     setGuardando(true);
     setAviso(null);
     try {
-      await crearReserva({
+      const datos = {
         idPista: pista.idPista,
         idUsuario: usuario.idUsuario,
         inicioReserva: inicio,
         finReserva: fin,
         estadoReserva: "ACTIVA",
-      });
+      };
+      const resultado = cambio
+        ? await actualizarReserva({ ...datos, idReserva: cambio.idReserva, estadoReserva: null })
+        : await crearReserva(datos);
+      setGuardada({ ...datos, ...resultado });
       setPista((actual) => ({
         ...actual,
         ocupadasPorDia: {
@@ -131,7 +202,7 @@ function ReservaPista({ pista, setPista }) {
         },
       }));
       setSeleccion([]);
-      setAviso({ tone: "success", message: "Reserva confirmada. Puedes consultarla en Mis reservas." });
+      setAviso({ tone: "success", message: cambio ? "Reserva modificada. Puedes consultarla en Mis reservas." : "Reserva confirmada. Puedes consultarla en Mis reservas." });
     } catch (error) {
       if (error.status === 409) {
         try {
@@ -165,16 +236,20 @@ function ReservaPista({ pista, setPista }) {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)]">
         <Card as="section" aria-labelledby="titulo-horario" className="p-4 sm:p-6">
           <h2 id="titulo-horario" className="mb-4 text-3xl font-bold">Elige fecha y hora</h2>
+          {cambio && <p className="mb-4 rounded-control bg-lima p-3 text-sm">
+            Estás cambiando una reserva. Tu horario actual se conserva hasta que confirmes el cambio.
+          </p>}
           <div className="max-w-xs">
             <Input
               label="Fecha"
               type="date"
               min={hoy}
               value={fecha}
-              disabled={guardando}
+              disabled={guardando || cambioCompleto}
               onChange={(evento) => {
                 setFecha(evento.target.value);
                 setSeleccion([]);
+                setGuardada(null);
                 setAviso(null);
               }}
             />
@@ -182,8 +257,11 @@ function ReservaPista({ pista, setPista }) {
           {!fecha && <p className="mt-5 text-secundario">Selecciona una fecha para ver los horarios.</p>}
           {fecha && !horario.length && <p className="mt-5 text-secundario">Esta pista todavía no tiene horarios configurados.</p>}
           {fecha && horario.length > 0 && (
-            <Horarios horario={horario} ocupadas={[...ocupadas, ...bloqueadas]} seleccion={seleccion} pasada={horaPasada} seleccionar={seleccionar} guardando={guardando} />
+            <Horarios horario={horario} ocupadas={[...ocupadas, ...bloqueadas]} seleccion={seleccion} pasada={horaPasada} seleccionar={seleccionar} guardando={guardando || cambioCompleto} />
           )}
+          <EsperaPista key={fecha} fecha={fecha} idPista={pista.idPista}
+            horas={fecha ? ocupadas.filter((hora) => horario.includes(hora) && !bloqueadas.includes(hora) && !horaPasada(hora)) : []}
+            avisar={setAviso} />
         </Card>
 
         <div className="grid gap-4 lg:sticky lg:top-20">
@@ -202,14 +280,15 @@ function ReservaPista({ pista, setPista }) {
               setClub(null);
               setIntentoClub((actual) => actual + 1);
             }}>Reintentar datos del club</Button>}
-            <Button className="w-full" loading={guardando} disabled={!inicio} onClick={confirmar}>
-              {guardando ? "Confirmando…" : "Confirmar reserva"}
+            <Button className="w-full" loading={guardando} disabled={!inicio || cambioCompleto} onClick={confirmar}>
+              {guardando ? "Confirmando…" : cambio ? "Confirmar cambio" : "Confirmar reserva"}
             </Button>
             {inicio && <Button variant="ghost" className="mt-2 w-full" disabled={guardando} onClick={() => {
               setSeleccion([]);
               setAviso(null);
             }}>Limpiar selección</Button>}
             {aviso?.tone === "success" && <Link to="/reservas" className="mt-3 inline-flex min-h-11 items-center font-semibold underline">Ir a Mis reservas</Link>}
+            {guardada && <Button variant="secondary" className="mt-2 w-full" onClick={() => descargarCalendario(guardada, pista, club)}>Añadir al calendario</Button>}
           </Card>
         </div>
       </div>
@@ -218,7 +297,7 @@ function ReservaPista({ pista, setPista }) {
   );
 }
 
-function FichaPista({ inicial, idPista }) {
+function FichaPista({ inicial, idPista, cambio, sugerencia }) {
   const [pista, setPista] = useState(inicial);
   const [error, setError] = useState(false);
   const [intento, setIntento] = useState(0);
@@ -237,7 +316,7 @@ function FichaPista({ inicial, idPista }) {
     <div className="mx-auto max-w-7xl px-4 pb-14 pt-24 sm:px-6 lg:px-8">
       <Link to="/home" className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">Volver a clubes</Link>
       {!pista && <h1 className="my-4 text-5xl font-bold">Reserva de pista</h1>}
-      {pista ? <ReservaPista pista={pista} setPista={setPista} /> : error ? (
+      {pista ? <ReservaPista pista={pista} setPista={setPista} cambio={cambio} sugerencia={sugerencia} /> : error ? (
         <EmptyState title="No se pudo cargar la pista" action={<Button onClick={() => {
           setError(false);
           setIntento((actual) => actual + 1);
@@ -255,5 +334,5 @@ function FichaPista({ inicial, idPista }) {
 
 export default function PistaPage() {
   const { key, state } = useLocation();
-  return <FichaPista key={key} inicial={state?.pista} idPista={state?.idPista} />;
+  return <FichaPista key={key} inicial={state?.pista} idPista={state?.idPista} cambio={state?.cambio} sugerencia={state?.sugerencia} />;
 }

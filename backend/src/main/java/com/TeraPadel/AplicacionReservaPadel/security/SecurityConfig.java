@@ -49,7 +49,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/usuarios/registro").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/usuarios/recuperar", "/api/usuarios/restablecer").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/imagenes/*").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/imagenes").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/imagenes").hasAnyRole("ADMIN", "CLUB_MANAGER")
 
                         // Lectura publica: se necesita para explorar clubs/pistas sin cuenta
                         .requestMatchers(HttpMethod.GET, "/api/clubs/listar", "/api/clubs/*").permitAll()
@@ -58,11 +58,13 @@ public class SecurityConfig {
                         // Solo administradores
                         .requestMatchers(HttpMethod.GET, "/api/usuarios/listar").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/clubs/crear").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/api/clubs/*", "/api/pistas/*").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/clubs/*", "/api/pistas/*").hasAnyRole("ADMIN", "CLUB_MANAGER")
                         .requestMatchers(HttpMethod.DELETE, "/api/clubs/eliminar/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/pistas/crear").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/api/pistas/eliminar/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/pistas/crear").hasAnyRole("ADMIN", "CLUB_MANAGER")
+                        .requestMatchers(HttpMethod.DELETE, "/api/pistas/eliminar/**").hasAnyRole("ADMIN", "CLUB_MANAGER")
                         .requestMatchers(HttpMethod.GET, "/api/reservas/listar").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/clubes-gestionados", "/api/admin/clubes-gestionados/*/reservas")
+                                .hasAnyRole("ADMIN", "CLUB_MANAGER")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
 
                         // El resto de reservas: cualquier usuario autenticado
