@@ -2,6 +2,11 @@ import { api, contenido } from "../api/api";
 
 export const obtenerDashboard = (dias) => api("/admin/dashboard" + (dias ? "?dias=" + dias : ""));
 
+export const listarReservasAdmin = (pagina, size) =>
+  api(`/reservas/listar?page=${pagina}&size=${size}&sort=inicioReserva,desc&sort=idReserva,desc`);
+
+export const listarUsuariosAdmin = () => api("/usuarios/listar");
+
 export const actualizarClub = (id, datos) => api("/clubs/" + id, { method: "PUT", body: JSON.stringify(datos) });
 export const actualizarPista = (id, datos) => api("/pistas/" + id, { method: "PUT", body: JSON.stringify(datos) });
 

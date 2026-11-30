@@ -11,8 +11,12 @@ import {
   listarClubs, listarPistasDeClub, obtenerDashboard,
 } from "../../services/adminService";
 import FormularioCatalogo from "./FormularioCatalogo";
+import ReservasAdmin from "./ReservasAdmin";
 
-const secciones = [["resumen", "Resumen"], ["clubes", "Clubes"], ["pistas", "Pistas"]];
+const secciones = [
+  ["Actividad", [["resumen", "Resumen"], ["reservas", "Reservas"]]],
+  ["Catálogo", [["clubes", "Clubes"], ["pistas", "Pistas"]]],
+];
 const indicadores = [["clubes", "Clubes"], ["pistas", "Pistas"], ["reservas", "Reservas del periodo"], ["usuarios", "Usuarios"],
   ["reservasConfirmadas", "Reservas vigentes"], ["reservasCanceladas", "Cancelaciones"]];
 const numeros = new Intl.NumberFormat("es-ES");
@@ -227,7 +231,7 @@ export default function AdminPanelPage() {
   const [dias, setDias] = useState(30);
   const cargarDashboard = useCallback(() => obtenerDashboard(dias), [dias]);
   const dashboard = useConsulta(cargarDashboard);
-  const clubes = useConsulta(listarClubs, seccion !== "resumen");
+  const clubes = useConsulta(listarClubs, seccion === "clubes" || seccion === "pistas");
 
   function cambiarSeccion(destino) {
     setSeccion(destino);
@@ -276,17 +280,25 @@ export default function AdminPanelPage() {
     <div className="mx-auto max-w-7xl px-4 pb-14 pt-24 sm:px-6 lg:px-8">
       <h1 ref={titulo} tabIndex={-1} className="mb-6 text-5xl font-bold">Administración</h1>
       <div className="grid items-start gap-6 md:grid-cols-[11rem_minmax(0,1fr)]">
-        <nav aria-label="Secciones de administración" className="flex flex-wrap gap-2 rounded-tarjeta bg-marca p-2 md:sticky md:top-20 md:grid">
-          {secciones.map(([destino, etiqueta]) => (
-            <button
-              key={destino}
-              type="button"
-              aria-current={seccion === destino ? "true" : undefined}
-              onClick={() => cambiarSeccion(destino)}
-              className={`min-h-11 rounded-control px-3 text-left text-sm font-semibold transition-colors duration-180 motion-reduce:transition-none ${seccion === destino ? "bg-lima text-marca" : "text-white hover:bg-white/10"}`}
-            >
-              {etiqueta}
-            </button>
+        <nav aria-label="Secciones de administración" className="grid grid-cols-2 gap-3 rounded-tarjeta bg-marca p-2 md:sticky md:top-20 md:grid-cols-1">
+          {secciones.map(([grupo, opciones]) => (
+            <div key={grupo}>
+              <p className="px-3 py-1 text-sm font-semibold text-slate-200">{grupo}</p>
+              <ul className="space-y-1">
+                {opciones.map(([destino, etiqueta]) => (
+                  <li key={destino}>
+                    <button
+                      type="button"
+                      aria-current={seccion === destino ? "true" : undefined}
+                      onClick={() => cambiarSeccion(destino)}
+                      className={`min-h-11 w-full rounded-control px-3 text-left text-sm font-semibold transition-colors duration-180 motion-reduce:transition-none ${seccion === destino ? "bg-lima text-marca" : "text-white hover:bg-white/10"}`}
+                    >
+                      {etiqueta}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
         </nav>
         <div className="min-w-0">
@@ -295,6 +307,7 @@ export default function AdminPanelPage() {
             dashboard.recargar();
           }} />}
           {seccion === "clubes" && <Clubes consulta={clubes} cambiarClub={gestionarPistas} confirmar={confirmar} actualizado={actualizar} />}
+          {seccion === "reservas" && <ReservasAdmin />}
           {seccion === "pistas" && (
             <ResultadoConsulta consulta={clubes} nombre="el listado de clubes">
               {(lista) => lista.length ? (
