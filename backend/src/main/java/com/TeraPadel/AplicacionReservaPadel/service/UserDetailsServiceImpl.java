@@ -1,6 +1,7 @@
 package com.TeraPadel.AplicacionReservaPadel.service;
 
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -22,9 +23,23 @@ public class UserDetailsServiceImpl implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String username) {
-        Usuario usuario = repo.findByEmailUsuario(username)
-                .orElseThrow(() -> new UsernameNotFoundException("Usuario no encontrado"));
+        return detalles(obtener(username));
+    }
 
+    public UserDetails cargarParaToken(String username, String version) {
+        Usuario usuario = obtener(username);
+        if (!Objects.equals(usuario.getVersionCredencial(), version)) {
+            throw new UsernameNotFoundException("Sesión caducada");
+        }
+        return detalles(usuario);
+    }
+
+    private Usuario obtener(String username) {
+        return repo.findByEmailUsuario(username)
+                .orElseThrow(() -> new UsernameNotFoundException("Usuario no encontrado"));
+    }
+
+    private UserDetails detalles(Usuario usuario) {
         String rol = usuario.getRolUsuario() == null ? "USER" : usuario.getRolUsuario();
 
         return new org.springframework.security.core.userdetails.User(

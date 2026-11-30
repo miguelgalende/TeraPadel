@@ -31,9 +31,10 @@ public class JwtUtil {
         this.signingKey = Keys.hmacShaKeyFor(secretProperty.getBytes(StandardCharsets.UTF_8));
     }
 
-    public String generarToken(String emailUsuario) {
+    public String generarToken(String emailUsuario, String versionCredencial) {
         return Jwts.builder()
                 .setSubject(emailUsuario)
+                .claim("versionCredencial", versionCredencial)
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(System.currentTimeMillis() + expirationMs))
                 .signWith(signingKey)
@@ -60,5 +61,10 @@ public class JwtUtil {
 
     public String extraerUsername(String token) {
         return obtenerEmail(token);
+    }
+
+    public String versionCredencial(String token) {
+        return Jwts.parserBuilder().setSigningKey(signingKey).build().parseClaimsJws(token)
+                .getBody().get("versionCredencial", String.class);
     }
 }

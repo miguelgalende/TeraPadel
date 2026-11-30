@@ -43,4 +43,9 @@ public class PistaController {
         pistaService.eliminar(id);
         return ResponseEntity.noContent().build();
     }
+
+    @PutMapping("/{id}")
+    public Pista actualizar(@PathVariable String id, @RequestBody Pista datos) {
+        return pistaService.actualizar(id, datos);
+    }
 }

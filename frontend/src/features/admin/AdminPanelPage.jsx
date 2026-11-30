@@ -7,13 +7,14 @@ import { Modal } from "../../components/ui/Modal";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { Toast } from "../../components/ui/Toast";
 import {
-  crearClub, crearPista, eliminarClub, eliminarPista,
+  actualizarClub, actualizarPista, crearClub, crearPista, eliminarClub, eliminarPista,
   listarClubs, listarPistasDeClub, obtenerDashboard,
 } from "../../services/adminService";
 import FormularioCatalogo from "./FormularioCatalogo";
 
 const secciones = [["resumen", "Resumen"], ["clubes", "Clubes"], ["pistas", "Pistas"]];
-const indicadores = [["clubes", "Clubes"], ["pistas", "Pistas"], ["reservas", "Reservas"], ["usuarios", "Usuarios"]];
+const indicadores = [["clubes", "Clubes"], ["pistas", "Pistas"], ["reservas", "Reservas del periodo"], ["usuarios", "Usuarios"],
+  ["reservasConfirmadas", "Reservas vigentes"], ["reservasCanceladas", "Cancelaciones"]];
 const numeros = new Intl.NumberFormat("es-ES");
 
 function useConsulta(cargar, activa = true) {
@@ -65,10 +66,20 @@ function ResultadoConsulta({ consulta, nombre, children }) {
   return children(consulta.datos);
 }
 
-function Resumen({ consulta }) {
+function Resumen({ consulta, dias, setDias }) {
   return (
+    <>
+    <label className="mb-4 flex flex-wrap items-center gap-2 font-semibold">
+      Periodo de reservas
+      <select value={dias} onChange={(evento) => setDias(Number(evento.target.value))} className="min-h-11 rounded-control border border-borde bg-superficie px-3">
+        <option value={7}>Últimos 7 días</option>
+        <option value={30}>Últimos 30 días</option>
+        <option value={90}>Últimos 90 días</option>
+      </select>
+    </label>
     <ResultadoConsulta consulta={consulta} nombre="el resumen">
       {(datos) => (
+        <>
         <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {indicadores.map(([campo, etiqueta]) => (
             <Card key={campo} className="border border-slate-200 p-4 sm:p-5">
@@ -77,12 +88,24 @@ function Resumen({ consulta }) {
             </Card>
           ))}
         </dl>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          {[["Pistas más reservadas", datos.demandaPorPista], ["Horas de inicio más reservadas", datos.demandaPorHora]].map(([titulo, items]) => (
+            <Card as="section" key={titulo} className="p-5">
+              <h2 className="mb-3 text-2xl font-bold">{titulo}</h2>
+              {items?.length ? <ol className="list-decimal space-y-2 pl-5">
+                {items.map(({ nombre, reservas }, indice) => <li key={indice}>{nombre} · {numeros.format(reservas)}</li>)}
+              </ol> : <p className="text-secundario">Sin reservas vigentes en este periodo.</p>}
+            </Card>
+          ))}
+        </div>
+        </>
       )}
     </ResultadoConsulta>
+    </>
   );
 }
 
-function ElementoCatalogo({ nombre, imagen, detalle, gestionar, solicitarEliminar }) {
+function ElementoCatalogo({ nombre, imagen, detalle, gestionar, editar, solicitarEliminar }) {
   return (
     <Card as="li" className="flex flex-wrap items-center gap-3 border border-slate-200 p-3 sm:p-4">
       <ImagenConFallback src={imagen} nombre={nombre} className="aspect-square w-14 shrink-0 rounded-control sm:w-16" />
@@ -92,6 +115,7 @@ function ElementoCatalogo({ nombre, imagen, detalle, gestionar, solicitarElimina
       </div>
       <div className="flex w-full flex-wrap gap-2 sm:w-auto">
         {gestionar && <Button variant="secondary" onClick={gestionar}>Gestionar pistas</Button>}
+        <Button variant="secondary" aria-label={"Editar " + nombre} onClick={editar}>Editar</Button>
         <Button variant="ghost" className="text-error" aria-label={"Eliminar " + nombre} onClick={solicitarEliminar}>Eliminar</Button>
       </div>
     </Card>
@@ -101,6 +125,7 @@ function ElementoCatalogo({ nombre, imagen, detalle, gestionar, solicitarElimina
 const columnas = "grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]";
 
 function Clubes({ consulta, cambiarClub, confirmar, actualizado }) {
+  const [editando, setEditando] = useState(null);
   return (
     <div className={columnas}>
       <section aria-labelledby="listado-clubes">
@@ -115,10 +140,14 @@ function Clubes({ consulta, cambiarClub, confirmar, actualizado }) {
                   imagen={club.imagenClub}
                   detalle={club.direccionClub}
                   gestionar={() => cambiarClub(club.idClub)}
+                  editar={() => setEditando(club)}
                   solicitarEliminar={() => confirmar({
                     tipo: "club", nombre: club.nombreClub,
                     ejecutar: () => eliminarClub(club.idClub),
-                    actualizar: () => actualizado("Club eliminado.", club.idClub),
+                    actualizar: () => {
+                      if (editando?.idClub === club.idClub) setEditando(null);
+                      actualizado("Club eliminado.", club.idClub);
+                    },
                   })}
                 />
               ))}
@@ -126,12 +155,20 @@ function Clubes({ consulta, cambiarClub, confirmar, actualizado }) {
           ) : <EmptyState title="Todavía no hay clubes" />}
         </ResultadoConsulta>
       </section>
-      <FormularioCatalogo tipo="club" guardar={crearClub} onSuccess={() => actualizado("Club creado.")} />
+      <FormularioCatalogo
+        key={editando?.idClub || "nuevo"} tipo="club" inicial={editando} cancelar={() => setEditando(null)}
+        guardar={editando ? (datos) => actualizarClub(editando.idClub, datos) : crearClub}
+        onSuccess={() => {
+          actualizado(editando ? "Club actualizado." : "Club creado.");
+          setEditando(null);
+        }}
+      />
     </div>
   );
 }
 
 function PistasClub({ idClub, confirmar, actualizado }) {
+  const [editando, setEditando] = useState(null);
   const cargar = useCallback(() => listarPistasDeClub(idClub), [idClub]);
   const consulta = useConsulta(cargar);
 
@@ -152,10 +189,14 @@ function PistasClub({ idClub, confirmar, actualizado }) {
                   key={pista.idPista}
                   nombre={pista.nombrePista}
                   imagen={pista.imagenPista}
+                  editar={() => setEditando(pista)}
                   solicitarEliminar={() => confirmar({
                     tipo: "pista", nombre: pista.nombrePista,
                     ejecutar: () => eliminarPista(pista.idPista),
-                    actualizar: () => actualizar("Pista eliminada."),
+                    actualizar: () => {
+                      if (editando?.idPista === pista.idPista) setEditando(null);
+                      actualizar("Pista eliminada.");
+                    },
                   })}
                 />
               ))}
@@ -164,9 +205,12 @@ function PistasClub({ idClub, confirmar, actualizado }) {
         </ResultadoConsulta>
       </section>
       <FormularioCatalogo
-        tipo="pista"
-        guardar={(datos) => crearPista({ ...datos, idClub })}
-        onSuccess={() => actualizar("Pista creada.")}
+        key={editando?.idPista || "nueva"} tipo="pista" inicial={editando} cancelar={() => setEditando(null)}
+        guardar={(datos) => editando ? actualizarPista(editando.idPista, datos) : crearPista({ ...datos, idClub })}
+        onSuccess={() => {
+          actualizar(editando ? "Pista actualizada." : "Pista creada.");
+          setEditando(null);
+        }}
       />
     </div>
   );
@@ -180,7 +224,9 @@ export default function AdminPanelPage() {
   const [errorEliminar, setErrorEliminar] = useState("");
   const [aviso, setAviso] = useState(null);
   const titulo = useRef(null);
-  const dashboard = useConsulta(obtenerDashboard);
+  const [dias, setDias] = useState(30);
+  const cargarDashboard = useCallback(() => obtenerDashboard(dias), [dias]);
+  const dashboard = useConsulta(cargarDashboard);
   const clubes = useConsulta(listarClubs, seccion !== "resumen");
 
   function cambiarSeccion(destino) {
@@ -244,7 +290,10 @@ export default function AdminPanelPage() {
           ))}
         </nav>
         <div className="min-w-0">
-          {seccion === "resumen" && <Resumen consulta={dashboard} />}
+          {seccion === "resumen" && <Resumen consulta={dashboard} dias={dias} setDias={(valor) => {
+            setDias(valor);
+            dashboard.recargar();
+          }} />}
           {seccion === "clubes" && <Clubes consulta={clubes} cambiarClub={gestionarPistas} confirmar={confirmar} actualizado={actualizar} />}
           {seccion === "pistas" && (
             <ResultadoConsulta consulta={clubes} nombre="el listado de clubes">

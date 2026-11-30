@@ -41,7 +41,7 @@ public class JwtFilter extends OncePerRequestFilter {
             if (jwtUtil.validarToken(token)) {
                 try {
                     UserDetails userDetails = userDetailsService
-                            .loadUserByUsername(jwtUtil.extraerUsername(token));
+                            .cargarParaToken(jwtUtil.extraerUsername(token), jwtUtil.versionCredencial(token));
 
                     UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                             userDetails, null, userDetails.getAuthorities());

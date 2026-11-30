@@ -18,12 +18,15 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.time.Duration;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
 @Service("servicioReservas")
 public class ReservaServiceImpl implements ReservaService {
+        private static final String CANCELADA = "CANCELADA";
+        private static final String CANCELANDO = "CANCELANDO";
 
         private final UsuarioMongoRepository usuarioMongoRepository;
         private final ReservaMongoRepository reservaMongoRepository;
@@ -42,21 +45,22 @@ public class ReservaServiceImpl implements ReservaService {
         }
 
         @Override
-        public ReservaDto grabar(final PeticionCreacionReserva data) {
+        public synchronized ReservaDto grabar(final PeticionCreacionReserva data) {
 
                 Usuario actual = obtenerUsuarioAutenticado();
 
-                pistaMongoRepository.findById(data.getIdPista())
+                Pista pista = pistaMongoRepository.findById(data.getIdPista())
                                 .orElseThrow(() -> new RecursoNoEncontradoException("Pista no encontrada"));
 
                 LocalDateTime inicioDT = data.getInicioReserva();
                 LocalDateTime finDT = data.getFinReserva();
                 validarRangoHorario(inicioDT, finDT);
+                String estado = estadoActivo(data.getEstadoReserva());
 
                 String fecha = inicioDT.toLocalDate().toString();
                 List<String> bloques = generarBloques(inicioDT, finDT);
 
-                if (!reclamarBloques(data.getIdPista(), fecha, bloques)) {
+                if (!reclamarBloques(pista, inicioDT, bloques)) {
                         throw new ReservaConflictoException(
                                         "Alguno de los horarios seleccionados ya está reservado ese día");
                 }
@@ -66,7 +70,7 @@ public class ReservaServiceImpl implements ReservaService {
                 reserva.setIdPista(data.getIdPista());
                 reserva.setInicioReserva(inicioDT);
                 reserva.setFinReserva(finDT);
-                reserva.setEstadoReserva(data.getEstadoReserva() != null ? data.getEstadoReserva() : "ACTIVA");
+                reserva.setEstadoReserva(estado);
 
                 try {
                         Reserva guardada = reservaMongoRepository.save(reserva);
@@ -78,7 +82,7 @@ public class ReservaServiceImpl implements ReservaService {
         }
 
         @Override
-        public ReservaDto actualizar(PeticionActualizacionReserva data) {
+        public synchronized ReservaDto actualizar(PeticionActualizacionReserva data) {
 
                 Usuario actual = obtenerUsuarioAutenticado();
 
@@ -86,8 +90,13 @@ public class ReservaServiceImpl implements ReservaService {
                                 .orElseThrow(() -> new RecursoNoEncontradoException("Reserva no encontrada"));
 
                 verificarPropietarioOAdmin(actual, reserva.getIdUsuario());
+                if (CANCELADA.equals(reserva.getEstadoReserva()) || CANCELANDO.equals(reserva.getEstadoReserva())) {
+                        throw new IllegalStateException("No se puede modificar una reserva cancelada");
+                }
+                String nuevoEstado = data.getEstadoReserva() == null ? reserva.getEstadoReserva()
+                                : estadoActivo(data.getEstadoReserva());
 
-                pistaMongoRepository.findById(data.getIdPista())
+                Pista pista = pistaMongoRepository.findById(data.getIdPista())
                                 .orElseThrow(() -> new RecursoNoEncontradoException("Pista no encontrada"));
 
                 LocalDateTime nuevoInicio = data.getInicioReserva();
@@ -104,7 +113,7 @@ public class ReservaServiceImpl implements ReservaService {
 
                 liberarBloques(idPistaAntigua, fechaAntigua, bloquesAntiguos);
 
-                if (!reclamarBloques(idPistaNueva, fechaNueva, bloquesNuevos)) {
+                if (!reclamarBloques(pista, nuevoInicio, bloquesNuevos)) {
                         reclamarBloques(idPistaAntigua, fechaAntigua, bloquesAntiguos);
                         throw new ReservaConflictoException("Alguno de los nuevos horarios ya está reservado ese día");
                 }
@@ -112,9 +121,7 @@ public class ReservaServiceImpl implements ReservaService {
                 reserva.setIdPista(idPistaNueva);
                 reserva.setInicioReserva(nuevoInicio);
                 reserva.setFinReserva(nuevoFin);
-                if (data.getEstadoReserva() != null) {
-                        reserva.setEstadoReserva(data.getEstadoReserva());
-                }
+                reserva.setEstadoReserva(nuevoEstado);
 
                 try {
                         Reserva actualizada = reservaMongoRepository.save(reserva);
@@ -140,28 +147,68 @@ public class ReservaServiceImpl implements ReservaService {
         }
 
         @Override
-        public void eliminar(String id) {
+        public synchronized void eliminar(String id) {
                 Usuario actual = obtenerUsuarioAutenticado();
 
                 Reserva reserva = reservaMongoRepository.findById(id)
                                 .orElseThrow(() -> new RecursoNoEncontradoException("Reserva no encontrada"));
 
                 verificarPropietarioOAdmin(actual, reserva.getIdUsuario());
+                if (CANCELADA.equals(reserva.getEstadoReserva())) return;
 
-                if (reserva.getFinReserva().isBefore(LocalDateTime.now())) {
-                        throw new IllegalStateException("No se pueden cancelar reservas pasadas");
+                if (!CANCELANDO.equals(reserva.getEstadoReserva())) {
+                        if (reserva.getFinReserva().isBefore(LocalDateTime.now())) {
+                                throw new IllegalStateException("No se pueden cancelar reservas pasadas");
+                        }
+                        Query activa = Query.query(Criteria.where("_id").is(id)
+                                        .and("estadoReserva").is(reserva.getEstadoReserva()));
+                        if (mongoTemplate.updateFirst(activa, Update.update("estadoReserva", CANCELANDO), Reserva.class)
+                                        .getModifiedCount() == 0) {
+                                throw new ReservaConflictoException("La reserva cambió. Actualízala y vuelve a intentarlo");
+                        }
                 }
 
+                // La marca y la liberación se escriben juntas en la pista. Un reintento no quita
+                // bloques que otra reserva haya ocupado después de la primera liberación.
                 String fecha = reserva.getInicioReserva().toLocalDate().toString();
                 List<String> bloques = generarBloques(reserva.getInicioReserva(), reserva.getFinReserva());
+                Query porLiberar = Query.query(Criteria.where("_id").is(reserva.getIdPista())
+                                .and("cancelacionesAplicadas").ne(id));
+                Update liberar = new Update().pullAll("ocupadasPorDia." + fecha, bloques.toArray())
+                                .addToSet("cancelacionesAplicadas", id);
+                mongoTemplate.updateFirst(porLiberar, liberar, Pista.class);
+                Query pendiente = Query.query(Criteria.where("_id").is(id).and("estadoReserva").is(CANCELANDO));
+                mongoTemplate.updateFirst(pendiente, Update.update("estadoReserva", CANCELADA), Reserva.class);
+        }
 
-                liberarBloques(reserva.getIdPista(), fecha, bloques);
-                reservaMongoRepository.deleteById(id);
+        private String estadoActivo(String estado) {
+                if (CANCELADA.equals(estado) || CANCELANDO.equals(estado)) {
+                        throw new IllegalArgumentException("Utiliza la acción de cancelar la reserva");
+                }
+                return estado != null ? estado : "ACTIVA";
         }
 
         private boolean reclamarBloques(String idPista, String fecha, List<String> bloques) {
-                Query query = new Query(Criteria.where("_id").is(idPista)
-                                .and("ocupadasPorDia." + fecha).nin(bloques));
+                return reclamarBloques(Criteria.where("_id").is(idPista), fecha, bloques);
+        }
+
+        private boolean reclamarBloques(Pista pista, LocalDateTime inicio, List<String> bloques) {
+                String fecha = inicio.toLocalDate().toString();
+                String dia = String.valueOf(inicio.getDayOfWeek().getValue());
+                var semanal = pista.getHorarioSemanal();
+                var bloqueos = pista.getBloqueosPorDia();
+                var horario = semanal != null && semanal.containsKey(dia) ? semanal.get(dia) : pista.getHorario();
+                if ((horario != null && !horario.containsAll(bloques))
+                                || (bloqueos != null && bloqueos.getOrDefault(fecha, List.of()).stream().anyMatch(bloques::contains))) {
+                        return false;
+                }
+                return reclamarBloques(Criteria.where("_id").is(pista.getIdPista())
+                                .and("horarioSemanal").is(semanal).and("bloqueosPorDia").is(bloqueos),
+                        fecha, bloques);
+        }
+
+        private boolean reclamarBloques(Criteria criterio, String fecha, List<String> bloques) {
+                Query query = new Query(criterio.and("ocupadasPorDia." + fecha).nin(bloques));
 
                 Update update = new Update();
                 update.addToSet("ocupadasPorDia." + fecha).each(bloques.toArray());
@@ -195,6 +242,13 @@ public class ReservaServiceImpl implements ReservaService {
         private void validarRangoHorario(LocalDateTime inicio, LocalDateTime fin) {
                 if (inicio == null || fin == null || !fin.isAfter(inicio)) {
                         throw new IllegalArgumentException("La hora de fin debe ser posterior a la hora de inicio");
+                }
+                if (fin.isAfter(inicio.toLocalDate().plusDays(1).atStartOfDay())
+                                || inicio.getMinute() % 30 != 0 || fin.getMinute() % 30 != 0
+                                || inicio.getSecond() != 0 || fin.getSecond() != 0
+                                || inicio.getNano() != 0 || fin.getNano() != 0
+                                || Duration.between(inicio, fin).toMinutes() > 90) {
+                        throw new IllegalArgumentException("Reserva entre uno y tres bloques de 30 minutos en el mismo día");
                 }
         }
 

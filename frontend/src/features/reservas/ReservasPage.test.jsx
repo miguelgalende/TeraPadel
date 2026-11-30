@@ -36,5 +36,6 @@ test("separa próximas y pasadas y cancela solo después de confirmarlo en el mo
   fireEvent.click(within(modal).getByRole("button", { name: "Confirmar cancelación" }));
   expect(await screen.findByText("Reserva cancelada.")).toBeInTheDocument();
   expect(eliminarReserva).toHaveBeenCalledWith("r1");
-  expect(within(proximas).queryByRole("article")).toBeNull();
+  expect(within(proximas).getByText("Cancelada")).toBeInTheDocument();
+  expect(within(proximas).queryByRole("button", { name: "Cancelar reserva" })).toBeNull();
 });

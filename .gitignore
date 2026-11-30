@@ -12,6 +12,7 @@ coverage/
 .pnp*
 HELP.md
 /backend/.mvn/wrapper/maven-wrapper.jar
+/backend/uploads/
 *.class
 *.log
 npm-debug.log*

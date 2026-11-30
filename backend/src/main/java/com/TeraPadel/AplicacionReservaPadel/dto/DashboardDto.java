@@ -1,6 +1,7 @@
 package com.TeraPadel.AplicacionReservaPadel.dto;
 
 import lombok.Data;
+import java.util.List;
 
 @Data
 public class DashboardDto {
@@ -16,5 +17,10 @@ public class DashboardDto {
     private long reservasConfirmadas;
 
     private long reservasCanceladas;
+
+    private List<Demanda> demandaPorPista = List.of();
+    private List<Demanda> demandaPorHora = List.of();
+
+    public record Demanda(String nombre, long reservas) {}
 
 }

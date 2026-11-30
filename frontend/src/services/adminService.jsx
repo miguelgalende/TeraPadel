@@ -1,6 +1,16 @@
 import { api, contenido } from "../api/api";
 
-export const obtenerDashboard = () => api("/admin/dashboard");
+export const obtenerDashboard = (dias) => api("/admin/dashboard" + (dias ? "?dias=" + dias : ""));
+
+export const actualizarClub = (id, datos) => api("/clubs/" + id, { method: "PUT", body: JSON.stringify(datos) });
+export const actualizarPista = (id, datos) => api("/pistas/" + id, { method: "PUT", body: JSON.stringify(datos) });
+
+export async function subirImagen(archivo) {
+  const body = new FormData();
+  body.append("archivo", archivo);
+  const { ruta } = await api("/imagenes", { method: "POST", body });
+  return ruta;
+}
 
 /* CLUBES */
 

@@ -10,6 +10,7 @@ import com.TeraPadel.AplicacionReservaPadel.model.Usuario;
 import com.TeraPadel.AplicacionReservaPadel.repository.PistaMongoRepository;
 import com.TeraPadel.AplicacionReservaPadel.repository.ReservaMongoRepository;
 import com.TeraPadel.AplicacionReservaPadel.repository.UsuarioMongoRepository;
+import com.mongodb.client.result.UpdateResult;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -193,11 +195,35 @@ class ReservaServiceImplTest {
     void eliminar_correcto_liberaBloques() {
         autenticadoComoUsuario();
         when(reservaMongoRepository.findById("reserva1")).thenReturn(Optional.of(reserva));
+        when(mongoTemplate.updateFirst(any(Query.class), any(UpdateDefinition.class), eq(Reserva.class)))
+                .thenReturn(UpdateResult.acknowledged(1, 1L, null));
 
         reservaService.eliminar("reserva1");
 
         verify(mongoTemplate).updateFirst(any(Query.class), any(UpdateDefinition.class), eq(Pista.class));
-        verify(reservaMongoRepository).deleteById("reserva1");
+        verify(mongoTemplate, times(2)).updateFirst(any(Query.class), any(UpdateDefinition.class), eq(Reserva.class));
+        verify(reservaMongoRepository, never()).deleteById(anyString());
+    }
+
+    @Test
+    void eliminar_canceladaNoLiberaPorSegundaVez() {
+        autenticadoComoUsuario();
+        reserva.setEstadoReserva("CANCELADA");
+        when(reservaMongoRepository.findById("reserva1")).thenReturn(Optional.of(reserva));
+
+        reservaService.eliminar("reserva1");
+
+        verifyNoInteractions(mongoTemplate);
+    }
+
+    @Test
+    void grabar_rechazaBloqueoAdministrativo() {
+        autenticadoComoUsuario();
+        pista.setBloqueosPorDia(Map.of(peticion.getInicioReserva().toLocalDate().toString(), List.of("10:00")));
+        when(pistaMongoRepository.findById("pista1")).thenReturn(Optional.of(pista));
+
+        assertThrows(ReservaConflictoException.class, () -> reservaService.grabar(peticion));
+        verifyNoInteractions(mongoTemplate);
     }
 
     @Test

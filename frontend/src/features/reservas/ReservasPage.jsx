@@ -17,6 +17,7 @@ const estados = {
   ACTIVA: { texto: "Activa", tono: "success" },
   CONFIRMADA: { texto: "Confirmada", tono: "success" },
   CANCELADA: { texto: "Cancelada", tono: "error" },
+  CANCELANDO: { texto: "Cancelación pendiente", tono: "warning" },
 };
 
 function cargarDetalle(cache, id, cargar) {
@@ -60,7 +61,7 @@ function TarjetaReserva({ reserva, cancelar }) {
   );
 }
 
-function Listado({ id, titulo, reservas, cancelar }) {
+function Listado({ id, titulo, reservas, cancelar, soloPendientes = false }) {
   return (
     <section aria-labelledby={id} className="mt-8">
       <h2 id={id} className="mb-4 text-3xl font-bold">{titulo}</h2>
@@ -70,7 +71,8 @@ function Listado({ id, titulo, reservas, cancelar }) {
             <TarjetaReserva
               key={reserva.idReserva}
               reserva={reserva}
-              cancelar={reserva.estadoReserva === "CANCELADA" ? undefined : cancelar}
+              cancelar={reserva.estadoReserva === "CANCELADA" || (soloPendientes && reserva.estadoReserva !== "CANCELANDO")
+                ? undefined : cancelar}
             />
           ))}
         </div>
@@ -124,7 +126,9 @@ function ReservasUsuario({ idUsuario }) {
     setErrorCancelacion("");
     try {
       await eliminarReserva(objetivo.idReserva);
-      setReservas((actuales) => actuales.filter((reserva) => reserva.idReserva !== objetivo.idReserva));
+      setReservas((actuales) => actuales.map((reserva) => reserva.idReserva === objetivo.idReserva
+        ? { ...reserva, estadoReserva: "CANCELADA" }
+        : reserva));
       setObjetivo(null);
       setAviso({ tone: "success", message: "Reserva cancelada." });
     } catch (error) {
@@ -176,7 +180,7 @@ function ReservasUsuario({ idUsuario }) {
             </Card>
           )}
           <Listado id="proximas" titulo="Próximas" reservas={proximas} cancelar={abrirCancelacion} />
-          <Listado id="pasadas" titulo="Pasadas" reservas={pasadas} />
+          <Listado id="pasadas" titulo="Pasadas" reservas={pasadas} cancelar={abrirCancelacion} soloPendientes />
         </>
       )}
       {objetivo && (

@@ -64,7 +64,7 @@ public class UsuarioController {
             throw new CredencialesInvalidasException("Email o contraseña incorrectos");
         }
 
-        String token = jwtUtil.generarToken(usuario.getEmailUsuario());
+        String token = jwtUtil.generarToken(usuario.getEmailUsuario(), usuario.getVersionCredencial());
 
         return ResponseEntity.ok(new LoginResponse(token, aDto(usuario)));
     }

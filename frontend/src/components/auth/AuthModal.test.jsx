@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import useAuth from "../../hooks/useAuth";
 import AuthModal from "./AuthModal";
 
@@ -12,7 +13,7 @@ beforeEach(() => {
 test("permite mostrar la contraseña y presenta el error de acceso", async () => {
   const login = jest.fn().mockRejectedValue(new Error("Email o contraseña incorrectos"));
   useAuth.mockReturnValue({ login });
-  render(<AuthModal onClose={jest.fn()} navigate={jest.fn()} />);
+  render(<MemoryRouter><AuthModal onClose={jest.fn()} navigate={jest.fn()} /></MemoryRouter>);
 
   const clave = screen.getByLabelText("Contraseña");
   fireEvent.click(screen.getByRole("button", { name: "Mostrar contraseña" }));

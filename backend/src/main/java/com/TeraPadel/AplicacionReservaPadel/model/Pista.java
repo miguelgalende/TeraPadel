@@ -27,4 +27,8 @@ public class Pista {
 
     private Map<String, List<String>> ocupadasPorDia;
 
+    private Map<String, List<String>> horarioSemanal;
+
+    private Map<String, List<String>> bloqueosPorDia;
+
 }

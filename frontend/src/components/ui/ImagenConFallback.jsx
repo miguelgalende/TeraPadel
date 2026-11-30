@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { API_URL } from "../../api/api";
 import { Skeleton } from "./Skeleton";
 
 function Foto({ src, alt, loading, onStatusChange, fallback }) {
@@ -45,7 +46,8 @@ export function ImagenConFallback({
   className = "",
   onStatusChange,
 }) {
-  const url = src?.trim();
+  const ruta = src?.trim();
+  const url = ruta?.startsWith("/imagenes/") ? API_URL + ruta : ruta;
   const iniciales = nombre.trim().split(/\s+/).slice(0, 2)
     .map((palabra) => palabra[0] || "").join("").toLocaleUpperCase("es");
   const fallback = (

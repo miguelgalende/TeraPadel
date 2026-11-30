@@ -1,11 +1,11 @@
-const API_URL = "http://localhost:8090/api";
+export const API_URL = "http://localhost:8090/api";
 
 export const api = async (endpoint, options = {}) => {
   const token = localStorage.getItem("token");
 
   const config = {
     headers: {
-      "Content-Type": "application/json",
+      ...(!(options.body instanceof FormData) && { "Content-Type": "application/json" }),
       ...(token && { Authorization: `Bearer ${token}` }),
     },
     ...options,
@@ -29,7 +29,9 @@ export const api = async (endpoint, options = {}) => {
     } catch {
       // La respuesta no era JSON, se usa el texto tal cual.
     }
-    throw new Error(message || "Error en la API");
+    const error = new Error(message || "Error en la API");
+    error.status = response.status;
+    throw error;
   }
 
   try {

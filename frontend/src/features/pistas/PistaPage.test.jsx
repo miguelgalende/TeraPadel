@@ -2,11 +2,13 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { getUser } from "../../services/authService";
 import { getClub } from "../../services/clubesService";
+import { getPista } from "../../services/pistasService";
 import { crearReserva } from "../../services/reservasService";
 import PistaPage from "./PistaPage";
 
 jest.mock("../../services/authService");
 jest.mock("../../services/clubesService");
+jest.mock("../../services/pistasService");
 jest.mock("../../services/reservasService");
 
 test("valida los bloques, confirma el intervalo y actualiza las horas ocupadas", async () => {
@@ -41,4 +43,21 @@ test("valida los bloques, confirma el intervalo y actualiza las horas ocupadas",
     finReserva: "2100-01-01T00:00:00", estadoReserva: "ACTIVA",
   });
   expect(screen.getByRole("button", { name: "23:30 Ocupada" })).toBeDisabled();
+});
+
+test("conserva la fecha y consulta de nuevo la pista si el servidor devuelve un conflicto", async () => {
+  const fecha = "2099-12-30";
+  const pista = { idPista: "p2", nombrePista: "Pista norte", horario: ["09:00", "09:30"] };
+  getUser.mockReturnValue({ idUsuario: "u1" });
+  crearReserva.mockRejectedValueOnce(Object.assign(new Error("Hora ocupada"), { status: 409 }));
+  getPista.mockResolvedValue({ ...pista, ocupadasPorDia: { [fecha]: ["09:00"] } });
+  render(<MemoryRouter initialEntries={[{ pathname: "/pista", state: { pista } }]}><PistaPage /></MemoryRouter>);
+
+  fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: fecha } });
+  fireEvent.click(screen.getByRole("button", { name: "09:00 Libre" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar reserva" }));
+
+  expect(await screen.findByRole("button", { name: "09:00 Ocupada" })).toBeDisabled();
+  expect(screen.getByLabelText("Fecha")).toHaveValue(fecha);
+  expect(getPista).toHaveBeenCalledWith("p2");
 });

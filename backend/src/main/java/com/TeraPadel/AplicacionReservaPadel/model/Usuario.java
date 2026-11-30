@@ -26,4 +26,10 @@ public class Usuario {
 
     private String rolUsuario = "USER";
 
+    private String recuperacionHash;
+
+    private java.time.Instant recuperacionExpira;
+
+    private String versionCredencial;
+
 }

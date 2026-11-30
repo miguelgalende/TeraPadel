@@ -1,0 +1,149 @@
+package com.TeraPadel.AplicacionReservaPadel;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.TeraPadel.AplicacionReservaPadel.model.Usuario;
+import com.TeraPadel.AplicacionReservaPadel.repository.ClubMongoRepository;
+import com.TeraPadel.AplicacionReservaPadel.repository.PistaMongoRepository;
+import com.TeraPadel.AplicacionReservaPadel.repository.ReservaMongoRepository;
+import com.TeraPadel.AplicacionReservaPadel.repository.UsuarioMongoRepository;
+import com.TeraPadel.AplicacionReservaPadel.security.JwtUtil;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+@AutoConfigureMockMvc
+@SpringBootTest(properties = { "app.recuperacion.remitente=soporte@terapadel.test", "app.imagenes.directorio=target/imagenes-test" })
+class MejorasIntegracionTest {
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired UsuarioMongoRepository usuarios;
+    @Autowired ClubMongoRepository clubes;
+    @Autowired PistaMongoRepository pistas;
+    @Autowired ReservaMongoRepository reservas;
+    @Autowired PasswordEncoder encoder;
+    @Autowired JwtUtil jwt;
+    @MockitoBean JavaMailSender correo;
+
+    @Test
+    void elEnlaceActualizaLaClaveUnaVezEInvalidaLaSesionAnterior() throws Exception {
+        Usuario usuario = usuarioDePrueba();
+        try {
+            String anterior = jwt.generarToken(usuario.getEmailUsuario(), null);
+            enviar(post("/api/usuarios/recuperar"), Map.of("emailUsuario", usuario.getEmailUsuario()))
+                    .andExpect(status().isAccepted());
+
+            var mensaje = ArgumentCaptor.forClass(SimpleMailMessage.class);
+            verify(correo, timeout(5000)).send(mensaje.capture());
+            String token = mensaje.getValue().getText().split("#token=")[1].substring(0, 43);
+            var cambio = Map.of("token", token, "contraseñaUsuario", "nueva-clave-segura");
+            enviar(post("/api/usuarios/restablecer"), cambio).andExpect(status().isNoContent());
+            enviar(post("/api/usuarios/restablecer"), cambio).andExpect(status().isBadRequest());
+            assertTrue(encoder.matches("nueva-clave-segura", usuarios.findById(usuario.getIdUsuario()).orElseThrow().getContraseñaUsuario()));
+
+            mvc.perform(get("/api/reservas/usuario/" + usuario.getIdUsuario()).header("Authorization", "Bearer " + anterior))
+                    .andExpect(status().isUnauthorized());
+        } finally {
+            usuarios.deleteById(usuario.getIdUsuario());
+        }
+    }
+
+    @Test
+    void unBloqueoRechazaReservasYCancelarPermiteVolverAReservar() throws Exception {
+        Usuario usuario = usuarioDePrueba();
+        String idClub = null;
+        String idPista = null;
+        String imagen = null;
+        try {
+            var bytes = new ByteArrayOutputStream();
+            ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", bytes);
+            var archivo = new MockMultipartFile("archivo", "pista.png", "image/png", bytes.toByteArray());
+            imagen = campo(mvc.perform(multipart("/api/imagenes").file(archivo).with(user("admin").roles("ADMIN")))
+                    .andExpect(status().isOk()), "ruta");
+            mvc.perform(get("/api" + imagen)).andExpect(status().isOk()).andExpect(content().bytes(bytes.toByteArray()));
+            idClub = campo(enviar(post("/api/clubs/crear").with(user("admin").roles("ADMIN")),
+                    Map.of("nombreClub", "Club de pruebas", "direccionClub", "Calle de pruebas", "telefonoClub", "600000000", "imagenClub", imagen))
+                    .andExpect(status().isOk()), "idClub");
+            enviar(put("/api/clubs/" + idClub).with(user("admin").roles("ADMIN")),
+                    Map.of("nombreClub", "Club actualizado", "direccionClub", "Calle de pruebas", "telefonoClub", "600000000", "imagenClub", imagen))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.nombreClub").value("Club actualizado"));
+
+            idPista = campo(enviar(post("/api/pistas/crear").with(user("admin").roles("ADMIN")),
+                    Map.of("idClub", idClub, "nombrePista", "Pista inicial", "imagenPista", imagen)).andExpect(status().isOk()), "idPista");
+            var fecha = LocalDate.now().plusDays(2);
+            enviar(put("/api/pistas/" + idPista).with(user("admin").roles("ADMIN")),
+                    Map.of("nombrePista", "Pista actualizada", "imagenPista", imagen,
+                            "horarioSemanal", Map.of(String.valueOf(fecha.getDayOfWeek().getValue()), List.of("10:00", "10:30")),
+                            "bloqueosPorDia", Map.of(fecha.toString(), List.of("10:30"))))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.nombrePista").value("Pista actualizada"));
+
+            String token = jwt.generarToken(usuario.getEmailUsuario(), null);
+            var bloqueo = Map.of("idPista", idPista, "idUsuario", usuario.getIdUsuario(),
+                    "inicioReserva", fecha + "T10:30:00", "finReserva", fecha + "T11:00:00");
+            enviar(conToken(post("/api/reservas/crear"), token), bloqueo).andExpect(status().isConflict());
+            var datos = Map.of("idPista", idPista, "idUsuario", usuario.getIdUsuario(),
+                    "inicioReserva", fecha + "T10:00:00", "finReserva", fecha + "T10:30:00");
+            String idReserva = campo(enviar(conToken(post("/api/reservas/crear"), token), datos).andExpect(status().isOk()), "idReserva");
+            mvc.perform(conToken(delete("/api/reservas/eliminar/" + idReserva), token)).andExpect(status().isNoContent());
+            mvc.perform(conToken(get("/api/reservas/usuario/" + usuario.getIdUsuario()), token))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].estadoReserva").value("CANCELADA"));
+            enviar(conToken(post("/api/reservas/crear"), token), datos).andExpect(status().isOk());
+            mvc.perform(conToken(delete("/api/reservas/eliminar/" + idReserva), token)).andExpect(status().isNoContent());
+            enviar(conToken(post("/api/reservas/crear"), token), datos).andExpect(status().isConflict());
+            mvc.perform(get("/api/admin/dashboard").with(user("admin").roles("ADMIN")))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.reservasCanceladas").isNumber());
+        } finally {
+            if (idPista != null) {
+                reservas.deleteAll(reservas.findByIdPista(idPista));
+                pistas.deleteById(idPista);
+            }
+            if (idClub != null) clubes.deleteById(idClub);
+            if (imagen != null) Files.deleteIfExists(Path.of("target/imagenes-test", Path.of(imagen).getFileName().toString()));
+            usuarios.deleteById(usuario.getIdUsuario());
+        }
+    }
+
+    private Usuario usuarioDePrueba() {
+        var usuario = new Usuario();
+        usuario.setEmailUsuario(UUID.randomUUID() + "@terapadel.test");
+        usuario.setContraseñaUsuario(encoder.encode("clave-anterior"));
+        return usuarios.save(usuario);
+    }
+
+    private MockHttpServletRequestBuilder conToken(MockHttpServletRequestBuilder solicitud, String token) {
+        return solicitud.header("Authorization", "Bearer " + token);
+    }
+
+    private ResultActions enviar(MockHttpServletRequestBuilder solicitud, Object datos) throws Exception {
+        return mvc.perform(solicitud.contentType("application/json").content(json.writeValueAsBytes(datos)));
+    }
+
+    private String campo(ResultActions resultado, String campo) throws Exception {
+        return json.readTree(resultado.andReturn().getResponse().getContentAsByteArray()).path(campo).asText();
+    }
+}

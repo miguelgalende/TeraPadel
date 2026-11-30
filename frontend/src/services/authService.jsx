@@ -1,4 +1,12 @@
-const API_URL = "http://localhost:8090/api";
+import { API_URL, api } from "../api/api";
+
+export const solicitarRecuperacion = (emailUsuario) => api("/usuarios/recuperar", {
+  method: "POST", body: JSON.stringify({ emailUsuario }),
+});
+
+export const restablecerClave = (token, contraseñaUsuario) => api("/usuarios/restablecer", {
+  method: "POST", body: JSON.stringify({ token, contraseñaUsuario }),
+});
 
 const leerError = async (response, porDefecto) => {
   try {

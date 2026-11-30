@@ -58,8 +58,10 @@ function ReservaPista({ pista, setPista }) {
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState(null);
   const idClub = pista.idClub;
-  const horario = pista.horario ?? [];
+  const dia = fecha ? new Date(fecha + "T12:00:00").getDay() || 7 : null;
+  const horario = [...(pista.horarioSemanal?.[dia] ?? pista.horario ?? [])].sort();
   const ocupadas = pista.ocupadasPorDia?.[fecha] ?? [];
+  const bloqueadas = pista.bloqueosPorDia?.[fecha] ?? [];
   const hoy = fechaLocal();
   const inicio = seleccion.length ? fecha + "T" + seleccion[0] + ":00" : "";
   const fin = inicio ? finDelBloque(fecha, seleccion.at(-1)) : "";
@@ -133,7 +135,19 @@ function ReservaPista({ pista, setPista }) {
       setSeleccion([]);
       setAviso({ tone: "success", message: "Reserva confirmada. Puedes consultarla en Mis reservas." });
     } catch (error) {
-      setAviso({ tone: "error", message: error.message || "No se pudo crear la reserva." });
+      if (error.status === 409) {
+        try {
+          const actualizada = await getPista(pista.idPista);
+          if (actualizada) setPista(actualizada);
+          setSeleccion([]);
+          setAviso({ tone: "warning", message: "Ese horario ya no está disponible. Elige otra franja." });
+        } catch {
+          setSeleccion([]);
+          setAviso({ tone: "error", message: "El horario cambió. Vuelve a abrir la pista para consultar la disponibilidad." });
+        }
+      } else {
+        setAviso({ tone: "error", message: error.message || "No se pudo crear la reserva." });
+      }
     } finally {
       setGuardando(false);
     }
@@ -172,7 +186,7 @@ function ReservaPista({ pista, setPista }) {
           {fecha && horario.length > 0 && (
             <>
               <p className="mt-5 text-sm text-secundario">Elige hasta tres bloques consecutivos de 30 minutos.</p>
-              <Horarios horario={horario} ocupadas={ocupadas} seleccion={seleccion} pasada={horaPasada} seleccionar={seleccionar} guardando={guardando} />
+              <Horarios horario={horario} ocupadas={[...ocupadas, ...bloqueadas]} seleccion={seleccion} pasada={horaPasada} seleccionar={seleccionar} guardando={guardando} />
             </>
           )}
         </Card>

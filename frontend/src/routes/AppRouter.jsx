@@ -1,6 +1,7 @@
 import React from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import LoginPage from "../features/auth/LoginPage";
+import RecuperacionPage from "../features/auth/RecuperacionPage";
 import HomePage from "../features/clubes/HomePage";
 import PistaPage from "../features/pistas/PistaPage";
 import ReservasPage from "../features/reservas/ReservasPage";
@@ -19,6 +20,8 @@ export default function AppRouter() {
   return (
     <Routes>
       <Route path="/" element={<LoginPage />} />
+      <Route path="/recuperar-contrasena" element={<RecuperacionPage key="solicitar" />} />
+      <Route path="/restablecer-contrasena" element={<RecuperacionPage key="restablecer" restablecer />} />
       <Route path="/home" element={<HomePage />} />
       <Route path="/pista" element={<PistaPage />} />
       <Route path="/reservas" element={<ReservasPage />} />

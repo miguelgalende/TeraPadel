@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import useAuth from "../../hooks/useAuth";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
@@ -100,6 +101,9 @@ export default function AuthModal({ registro = false, onClose, navigate }) {
         <Button type="submit" loading={enviando} className="mt-4 w-full">
           {registro ? "Crear cuenta" : "Entrar"}
         </Button>
+        {!registro && !enviando && <Link to="/recuperar-contrasena" onClick={onClose} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">
+          He olvidado mi contraseña
+        </Link>}
       </form>
     </Modal>
   );

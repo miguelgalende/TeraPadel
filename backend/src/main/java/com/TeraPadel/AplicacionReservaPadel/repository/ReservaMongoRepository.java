@@ -20,4 +20,8 @@ public interface ReservaMongoRepository extends MongoRepository<Reserva, String>
 
     List<Reserva> findByIdPista(String idPista);
 
+    long countByEstadoReserva(String estadoReserva);
+
+    List<Reserva> findByInicioReservaGreaterThanEqualAndInicioReservaLessThan(LocalDateTime desde, LocalDateTime hasta);
+
 }

@@ -6,6 +6,7 @@ import org.springframework.data.domain.Pageable;
 import com.TeraPadel.AplicacionReservaPadel.dto.ClubDto;
 
 public interface ClubService {
+    ClubDto actualizar(String id, ClubDto datos);
 
     Page<ClubDto> listar(Pageable pageable);
 

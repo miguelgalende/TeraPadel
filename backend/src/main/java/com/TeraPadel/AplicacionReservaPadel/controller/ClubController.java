@@ -43,4 +43,9 @@ public class ClubController {
         clubService.eliminar(idClub);
         return ResponseEntity.noContent().build();
     }
+
+    @PutMapping("/{idClub}")
+    public ClubDto actualizar(@PathVariable String idClub, @Valid @RequestBody ClubDto datos) {
+        return clubService.actualizar(idClub, datos);
+    }
 }

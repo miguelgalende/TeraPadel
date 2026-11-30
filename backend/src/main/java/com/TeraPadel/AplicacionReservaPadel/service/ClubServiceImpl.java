@@ -37,6 +37,18 @@ public class ClubServiceImpl implements ClubService {
     }
 
     @Override
+    public ClubDto actualizar(String id, ClubDto datos) {
+        Club club = clubRepo.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Club no encontrado"));
+        club.setNombreClub(datos.getNombreClub());
+        club.setDireccionClub(datos.getDireccionClub());
+        club.setTelefonoClub(datos.getTelefonoClub());
+        club.setImagenClub(datos.getImagenClub());
+        if (datos.getEmailContacto() != null) club.setEmailContacto(datos.getEmailContacto());
+        return toDto(clubRepo.save(club));
+    }
+
+    @Override
     public void eliminar(String id) {
         if (!clubRepo.existsById(id)) {
             throw new RecursoNoEncontradoException("Club no encontrado");
