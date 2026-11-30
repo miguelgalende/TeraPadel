@@ -43,7 +43,16 @@ test("combina los filtros, muestra el número de pistas y abre la pista elegida"
   const tarjeta = await screen.findByRole("article");
   expect(within(tarjeta).getByRole("heading", { name: "Pádel Sur" })).toBeInTheDocument();
   expect(await within(tarjeta).findByText("1 pista")).toBeInTheDocument();
-  fireEvent.click(within(tarjeta).getByRole("button", { name: "Ver pistas y reservar en Pádel Sur" }));
+  const desplegar = within(tarjeta).getByRole("button", { name: "Ver pistas y reservar en Pádel Sur" });
+  const panel = document.getElementById(desplegar.getAttribute("aria-controls"));
+  fireEvent.click(desplegar);
+  expect(desplegar).toHaveAttribute("aria-expanded", "true");
+  expect(panel).not.toHaveAttribute("inert");
+  fireEvent.click(desplegar);
+  expect(desplegar).toHaveAttribute("aria-expanded", "false");
+  expect(panel).toHaveAttribute("inert");
+  expect(within(tarjeta).queryByRole("button", { name: "Reservar Pista central" })).toBeNull();
+  fireEvent.click(desplegar);
   fireEvent.click(within(tarjeta).getByRole("button", { name: "Reservar Pista central" }));
   expect(await screen.findByRole("heading", { name: "Pista central" })).toBeInTheDocument();
   expect(getPista).toHaveBeenCalledWith("p1");

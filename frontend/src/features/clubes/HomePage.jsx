@@ -39,12 +39,12 @@ function ClubesCargando() {
 
 function PistasClub({ pistas, reintentar, reserva, reservar }) {
   if (!pistas) {
-    return <p role="status" className="mt-4 text-sm text-secundario">Cargando pistas…</p>;
+    return <p role="status" className="rounded-control bg-fondo p-3 text-sm text-secundario">Cargando pistas…</p>;
   }
 
   if (pistas.error) {
     return (
-      <div className="mt-4 space-y-2">
+      <div className="space-y-2 rounded-control bg-fondo p-3">
         <p role="alert" className="text-sm text-error">No se pudieron cargar las pistas.</p>
         <Button variant="secondary" onClick={reintentar}>Reintentar pistas</Button>
       </div>
@@ -52,21 +52,22 @@ function PistasClub({ pistas, reintentar, reserva, reservar }) {
   }
 
   if (!pistas.datos.length) {
-    return <p className="mt-4 text-sm text-secundario">Este club todavía no tiene pistas.</p>;
+    return <p className="rounded-control bg-fondo p-3 text-sm text-secundario">Este club todavía no tiene pistas.</p>;
   }
 
   return (
-    <div className="mt-4 space-y-3 border-t border-slate-200 pt-4">
+    <div className="space-y-3 rounded-tarjeta border border-slate-200 bg-fondo p-2.5">
+      <h4 className="border-l-4 border-lima pl-2 text-sm font-semibold">Pistas del club</h4>
       <ul className="space-y-2">
         {pistas.datos.map((pista) => {
           const id = pista.idPista || pista._id;
           const cargando = reserva.id === id;
           return (
-            <li key={id} className="flex flex-wrap items-center gap-2 rounded-control bg-fondo p-2">
+            <li key={id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-control border border-slate-200 bg-superficie p-1.5 transition-colors duration-180 focus-within:border-marca/50 hover:border-marca/50 motion-reduce:transition-none">
               <ImagenConFallback src={pista.imagenPista} nombre={pista.nombrePista} className="aspect-square w-11 shrink-0 rounded-control" />
               <p className="min-w-0 flex-1 break-words text-sm font-semibold">{pista.nombrePista}</p>
               <Button
-                className="px-3"
+                className="px-2.5"
                 aria-label={`Reservar ${pista.nombrePista}`}
                 loading={cargando}
                 disabled={Boolean(reserva.id)}
