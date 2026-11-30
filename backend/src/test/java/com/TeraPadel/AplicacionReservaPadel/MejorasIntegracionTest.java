@@ -14,6 +14,7 @@ import com.TeraPadel.AplicacionReservaPadel.repository.PistaMongoRepository;
 import com.TeraPadel.AplicacionReservaPadel.repository.ReservaMongoRepository;
 import com.TeraPadel.AplicacionReservaPadel.repository.UsuarioMongoRepository;
 import com.TeraPadel.AplicacionReservaPadel.security.JwtUtil;
+import com.TeraPadel.AplicacionReservaPadel.service.CorreoReservas;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
@@ -39,7 +40,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @AutoConfigureMockMvc
-@SpringBootTest(properties = { "app.recuperacion.remitente=soporte@terapadel.test", "app.imagenes.directorio=target/imagenes-test" })
+@SpringBootTest(properties = { "app.recuperacion.remitente=soporte@terapadel.test", "app.imagenes.directorio=target/imagenes-test",
+        "app.notificaciones.activas=true", "app.notificaciones.arranque-ms=900000" })
 class MejorasIntegracionTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
@@ -49,6 +51,7 @@ class MejorasIntegracionTest {
     @Autowired ReservaMongoRepository reservas;
     @Autowired PasswordEncoder encoder;
     @Autowired JwtUtil jwt;
+    @Autowired CorreoReservas notificaciones;
     @MockitoBean JavaMailSender correo;
 
     @Test
@@ -140,6 +143,28 @@ class MejorasIntegracionTest {
             var datos = Map.of("idPista", idPista, "idUsuario", usuario.getIdUsuario(),
                     "inicioReserva", fecha + "T10:00:00", "finReserva", fecha + "T10:30:00");
             String idReserva = campo(enviar(conToken(post("/api/reservas/crear"), token), datos).andExpect(status().isOk()), "idReserva");
+            String codigo = campo(mvc.perform(conToken(post("/api/reservas/" + idReserva + "/enlace"), token))
+                    .andExpect(status().isOk()), "codigo");
+            mvc.perform(get("/api/partidos/" + codigo)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.club").value("Club actualizado"))
+                    .andExpect(jsonPath("$.pista").value("Pista actualizada"))
+                    .andExpect(jsonPath("$.idUsuario").doesNotExist())
+                    .andExpect(jsonPath("$.idReserva").doesNotExist());
+            mvc.perform(get("/api/admin/clubes-gestionados/" + idClub + "/calendario").param("desde", fecha.toString())
+                    .param("dias", "1").with(user("admin").roles("ADMIN")))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$[0].dias[0].franjas[0].estado").value("RESERVADA"));
+            enviar(put("/api/admin/clubes-gestionados/" + idClub + "/bloqueos").with(user("admin").roles("ADMIN")),
+                    Map.of("idPista", idPista, "fecha", fecha.toString(), "hora", "10:00", "bloquear", true))
+                    .andExpect(status().isConflict());
+            enviar(put("/api/admin/clubes-gestionados/" + idClub + "/bloqueos").with(user("admin").roles("ADMIN")),
+                    Map.of("idPista", idPista, "fecha", fecha.toString(), "hora", "11:00", "bloquear", true))
+                    .andExpect(status().isNoContent());
+            mvc.perform(get("/api/admin/auditoria").with(user("admin").roles("ADMIN")))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$[0].accion").value("BLOQUEO_CREADO"))
+                    .andExpect(jsonPath("$[0].actor").value("admin"));
+            enviar(put("/api/admin/clubes-gestionados/" + idClub + "/bloqueos").with(user("admin").roles("ADMIN")),
+                    Map.of("idPista", idPista, "fecha", fecha.toString(), "hora", "11:00", "bloquear", false))
+                    .andExpect(status().isNoContent());
             mvc.perform(get("/api/pistas/disponibilidad").param("fecha", fecha.toString()).param("desde", "10:00").param("bloques", "1"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$[0].hora").value("11:00"));
             enviar(conToken(post("/api/lista-espera"), token),
@@ -158,6 +183,13 @@ class MejorasIntegracionTest {
                     .andExpect(status().isOk()).andExpect(jsonPath("$[0].disponible").value(true))
                     .andExpect(jsonPath("$[0].notificadaEn").isNotEmpty()).andReturn().getResponse();
             var idAviso = json.readTree(respuestaEspera.getContentAsByteArray()).get(0).get("id").asText();
+            notificaciones.procesar();
+            var mensajes = ArgumentCaptor.forClass(SimpleMailMessage.class);
+            verify(correo, org.mockito.Mockito.atLeast(2)).send(mensajes.capture());
+            assertTrue(mensajes.getAllValues().stream().anyMatch(m -> m.getSubject().contains("liberado")));
+            assertTrue(mensajes.getAllValues().stream().anyMatch(m -> m.getSubject().contains("confirmada")));
+            mvc.perform(conToken(delete("/api/reservas/" + idReserva + "/enlace"), token)).andExpect(status().isNoContent());
+            mvc.perform(get("/api/partidos/" + codigo)).andExpect(status().isNotFound());
             mvc.perform(conToken(delete("/api/lista-espera/" + idAviso), token)).andExpect(status().isNoContent());
             mvc.perform(conToken(delete("/api/reservas/eliminar/" + idReserva), token)).andExpect(status().isNoContent());
             mvc.perform(conToken(get("/api/reservas/usuario/" + usuario.getIdUsuario()), token))
@@ -172,6 +204,8 @@ class MejorasIntegracionTest {
             mvc.perform(conToken(get("/api/admin/clubes-gestionados/" + idClub + "/reservas"), token))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.page.totalElements").value(2));
             mvc.perform(conToken(get("/api/admin/clubes-gestionados/otro-club/reservas"), token))
+                    .andExpect(status().isForbidden());
+            mvc.perform(conToken(get("/api/admin/clubes-gestionados/otro-club/calendario"), token).param("desde", fecha.toString()))
                     .andExpect(status().isForbidden());
             mvc.perform(conToken(get("/api/reservas/listar"), token)).andExpect(status().isForbidden());
             enviar(conToken(put("/api/clubs/otro-club"), token),

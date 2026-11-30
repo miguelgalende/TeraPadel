@@ -21,7 +21,7 @@ public final class Disponibilidad {
         return IntStream.range(0, cantidad).mapToObj(i -> inicio.plusMinutes(i * 30L).format(HORA)).toList();
     }
 
-    private static List<String> horario(Pista pista, LocalDate dia) {
+    public static List<String> horario(Pista pista, LocalDate dia) {
         String semana = Integer.toString(dia.getDayOfWeek().getValue());
         var semanal = pista.getHorarioSemanal();
         return semanal == null ? pista.getHorario() : semanal.getOrDefault(semana, pista.getHorario());

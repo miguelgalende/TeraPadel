@@ -21,6 +21,16 @@ Las imágenes JPG y PNG subidas desde Administración se guardan en el volumen `
 
 Para activar la recuperación de contraseña, configura `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` y `MAIL_FROM` en `.env`. Ajusta `RECUPERACION_FRONTEND_URL` a la URL desde la que se usa el sitio. El enlace vence a los 30 minutos y admite un solo uso.
 
+Activa `MAIL_NOTIFICACIONES=true` para enviar confirmaciones, recordatorios y avisos de franjas liberadas con el mismo SMTP.
+
+## Preparar un despliegue
+
+Sirve la aplicación con HTTPS mediante un proxy inverso que apunte al frontend de Compose. El navegador accede a la API bajo `/api` en el mismo dominio. Configura `RECUPERACION_FRONTEND_URL` y `CORS_ALLOWED_ORIGINS` con el origen público, por ejemplo `https://padel.example.com`, y conserva la API y MongoDB en la red privada.
+
+### Copia verificada
+
+Con el proyecto arrancado y durante un periodo sin escrituras, ejecuta `pwsh -File scripts/copia-seguridad.ps1`. Guarda MongoDB y las imágenes en `.backups/`, calcula sus huellas SHA-256 y restaura ambos archivos en un contenedor temporal. `verificacion.txt` indica cuántos clubes, pistas, reservas e imágenes se recuperaron. Conserva ambas partes de la copia juntas en un almacenamiento privado.
+
 ## Integración continua
 
 El job de backend ejecuta `sh ./mvnw -B verify` con Java 21 y MongoDB en `127.0.0.1:27017`. El job de frontend usa Node 22, instala con `npm ci`, compila con `npm run build` y ejecuta las pruebas con `npm test -- --watchAll=false --runInBand`. Cada job se ejecuta en el directorio de su aplicación.

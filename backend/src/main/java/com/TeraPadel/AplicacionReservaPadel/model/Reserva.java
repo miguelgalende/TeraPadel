@@ -29,5 +29,6 @@ public class Reserva {
     private LocalDateTime finReserva;
 
     private String estadoReserva;
+    private String enlacePublico;
 
 }

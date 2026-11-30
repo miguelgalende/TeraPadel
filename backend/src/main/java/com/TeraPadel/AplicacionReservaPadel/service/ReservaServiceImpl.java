@@ -25,7 +25,6 @@ import java.util.List;
 
 @Service("servicioReservas")
 public class ReservaServiceImpl implements ReservaService {
-        private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ReservaServiceImpl.class);
         private static final String CANCELADA = "CANCELADA";
         private static final String CANCELANDO = "CANCELANDO";
 
@@ -75,6 +74,7 @@ public class ReservaServiceImpl implements ReservaService {
 
                 try {
                         Reserva guardada = reservaMongoRepository.save(reserva);
+                        CorreoReservas.reserva(mongoTemplate, guardada);
                         return convert(guardada);
                 } catch (RuntimeException ex) {
                         liberarBloques(data.getIdPista(), fecha, bloques);
@@ -142,6 +142,7 @@ public class ReservaServiceImpl implements ReservaService {
                         liberarBloques(idPistaAntigua, fechaAntigua, aLiberar);
                         notificarEspera(idPistaAntigua, fechaAntigua);
                 }
+                CorreoReservas.reserva(mongoTemplate, actualizada);
                 return convert(actualizada);
         }
 
@@ -194,26 +195,20 @@ public class ReservaServiceImpl implements ReservaService {
                 mongoTemplate.updateFirst(porLiberar, liberar, Pista.class);
                 Query pendiente = Query.query(Criteria.where("_id").is(id).and("estadoReserva").is(CANCELANDO));
                 mongoTemplate.updateFirst(pendiente, Update.update("estadoReserva", CANCELADA), Reserva.class);
+                if (responsable || "ADMIN".equals(actual.getRolUsuario())) {
+                        var pista = pistaMongoRepository.findById(reserva.getIdPista()).orElse(null);
+                        Auditoria.registrar(mongoTemplate, "RESERVA_CANCELADA", pista == null ? null : pista.getIdClub(),
+                                        reserva.getIdPista(), "Reserva " + id + " · " + reserva.getInicioReserva());
+                }
                 notificarEspera(reserva.getIdPista(), fecha);
         }
 
         private void notificarEspera(String idPista, String fecha) {
                 try {
-                        var pista = pistaMongoRepository.findById(idPista).orElse(null);
-                        if (pista == null) return;
-                        var ahora = Disponibilidad.ahora();
-                        var dia = java.time.LocalDate.parse(fecha);
-                        var consulta = Query.query(Criteria.where("idPista").is(idPista).and("notificadaEn").is(null)
-                                        .and("inicio").gte(dia.atStartOfDay()).lt(dia.plusDays(1).atStartOfDay()));
-                        var libres = mongoTemplate.find(consulta, AvisoDisponibilidad.class).stream()
-                                        .filter(a -> Disponibilidad.libre(pista, a.inicio(), a.bloques(), ahora))
-                                        .map(AvisoDisponibilidad::id).toList();
-                        if (!libres.isEmpty()) {
-                                mongoTemplate.updateMulti(Query.query(Criteria.where("_id").in(libres).and("notificadaEn").is(null)),
-                                                Update.update("notificadaEn", ahora), AvisoDisponibilidad.class);
-                        }
+                        AvisosDeFranja.actualizar(mongoTemplate, pistaMongoRepository.findById(idPista).orElse(null),
+                                        java.time.LocalDate.parse(fecha));
                 } catch (RuntimeException fallo) {
-                        LOG.warn("No se pudieron actualizar los avisos de disponibilidad", fallo);
+                        org.slf4j.LoggerFactory.getLogger(ReservaServiceImpl.class).warn("No se pudo consultar la pista para los avisos", fallo);
                 }
         }
 

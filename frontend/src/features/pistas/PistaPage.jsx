@@ -13,6 +13,7 @@ import { getClub } from "../../services/clubesService";
 import { getPista } from "../../services/pistasService";
 import { actualizarReserva, apuntarEspera, crearReserva } from "../../services/reservasService";
 import { descargarCalendario } from "../../utils/calendario";
+import CompartirPartido from "../reservas/CompartirPartido";
 import { fechaLocal, finDelBloque, formatearFecha, intervalo } from "../../utils/dateUtils";
 
 function Horarios({ horario, ocupadas, seleccion, pasada, seleccionar, guardando }) {
@@ -289,6 +290,7 @@ function ReservaPista({ pista, setPista, cambio, sugerencia }) {
             }}>Limpiar selección</Button>}
             {aviso?.tone === "success" && <Link to="/reservas" className="mt-3 inline-flex min-h-11 items-center font-semibold underline">Ir a Mis reservas</Link>}
             {guardada && <Button variant="secondary" className="mt-2 w-full" onClick={() => descargarCalendario(guardada, pista, club)}>Añadir al calendario</Button>}
+            {guardada?.idReserva && <CompartirPartido id={guardada.idReserva} />}
           </Card>
         </div>
       </div>

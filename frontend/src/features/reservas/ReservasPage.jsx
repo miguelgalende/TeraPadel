@@ -13,6 +13,7 @@ import { getPista } from "../../services/pistasService";
 import { eliminarReserva, listarEspera, listarReservasUsuario, quitarEspera } from "../../services/reservasService";
 import { descargarCalendario } from "../../utils/calendario";
 import { formatearFecha, intervalo } from "../../utils/dateUtils";
+import CompartirPartido from "./CompartirPartido";
 
 const estados = {
   ACTIVA: { texto: "Activa", tono: "success" },
@@ -57,6 +58,7 @@ function TarjetaReserva({ reserva, cancelar, editable }) {
           Cambiar reserva
         </Link>
         <Button variant="ghost" onClick={() => descargarCalendario(reserva, reserva.pista, reserva.club)}>Añadir al calendario</Button>
+        <CompartirPartido id={reserva.idReserva} />
       </div>}
       {cancelar && (
         <Button

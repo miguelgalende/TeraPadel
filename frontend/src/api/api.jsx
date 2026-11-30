@@ -1,4 +1,4 @@
-export const API_URL = "http://localhost:8090/api";
+export const API_URL = "/api";
 
 export const api = async (endpoint, options = {}) => {
   const token = localStorage.getItem("token");

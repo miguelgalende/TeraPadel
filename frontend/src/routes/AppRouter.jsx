@@ -9,6 +9,7 @@ import HomePage from "../features/clubes/HomePage";
 const RecuperacionPage = lazy(() => import("../features/auth/RecuperacionPage"));
 const PistaPage = lazy(() => import("../features/pistas/PistaPage"));
 const ReservasPage = lazy(() => import("../features/reservas/ReservasPage"));
+const PartidoPage = lazy(() => import("../features/reservas/PartidoPage"));
 const AdminPanelPage = lazy(() => import("../features/admin/AdminPanelPage"));
 const LegalPage = lazy(() => import("../components/layout/LegalPage"));
 
@@ -53,6 +54,7 @@ export default function AppRouter() {
           <Route path="/home" element={<HomePage />} />
           <Route path="/pista" element={<PistaPage />} />
           <Route path="/reservas" element={<ReservasPage />} />
+          <Route path="/partido/:codigo" element={<PartidoPage />} />
           <Route path="/aviso-legal" element={<LegalPage documento="aviso" />} />
           <Route path="/privacidad" element={<LegalPage documento="privacidad" />} />
           <Route path="/cookies" element={<LegalPage documento="cookies" />} />

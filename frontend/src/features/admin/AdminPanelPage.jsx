@@ -14,9 +14,11 @@ import {
 import FormularioCatalogo from "./FormularioCatalogo";
 import ReservasAdmin from "./ReservasAdmin";
 import GestoresPanel from "./GestoresPanel";
+import CalendarioAdmin from "./CalendarioAdmin";
+import AuditoriaAdmin from "./AuditoriaAdmin";
 
 const secciones = [
-  ["Actividad", [["resumen", "Resumen"], ["reservas", "Reservas"]]],
+  ["Actividad", [["resumen", "Resumen"], ["calendario", "Calendario"], ["reservas", "Reservas"], ["auditoria", "Historial"]]],
   ["Catálogo", [["clubes", "Clubes"], ["pistas", "Pistas"]]],
   ["Acceso", [["gestores", "Responsables"]]],
 ];
@@ -236,9 +238,9 @@ export default function AdminPanelPage() {
   const cargarDashboard = useCallback(() => obtenerDashboard(dias), [dias]);
   const dashboard = useConsulta(cargarDashboard, !gestor);
   const clubes = useConsulta(gestor ? listarClubesGestionados : listarClubs,
-    seccion === "clubes" || seccion === "pistas" || seccion === "gestores" || (gestor && seccion === "reservas"));
+    seccion === "clubes" || seccion === "pistas" || seccion === "gestores" || seccion === "calendario" || (gestor && seccion === "reservas"));
   const navegacion = gestor ? [
-    ["Actividad", [["reservas", "Reservas"]]],
+    ["Actividad", [["calendario", "Calendario"], ["reservas", "Reservas"]]],
     ["Catálogo", [["clubes", "Clubes"], ["pistas", "Pistas"]]],
   ] : secciones;
 
@@ -316,6 +318,10 @@ export default function AdminPanelPage() {
             dashboard.recargar();
           }} />}
           {seccion === "clubes" && <Clubes gestor={gestor} consulta={clubes} cambiarClub={gestionarPistas} confirmar={confirmar} actualizado={actualizar} />}
+          {seccion === "calendario" && <ResultadoConsulta consulta={clubes} nombre="los clubes">
+            {(lista) => <CalendarioAdmin clubes={lista} />}
+          </ResultadoConsulta>}
+          {seccion === "auditoria" && !gestor && <AuditoriaAdmin />}
           {seccion === "gestores" && !gestor && (
             <ResultadoConsulta consulta={clubes} nombre="el listado de clubes">{(lista) => <GestoresPanel clubes={lista} />}</ResultadoConsulta>
           )}

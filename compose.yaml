@@ -29,6 +29,7 @@ services:
       MAIL_FROM: ${MAIL_FROM:-}
       MAIL_AUTH: ${MAIL_AUTH:-true}
       MAIL_STARTTLS: ${MAIL_STARTTLS:-true}
+      MAIL_NOTIFICACIONES: ${MAIL_NOTIFICACIONES:-false}
       RECUPERACION_FRONTEND_URL: ${RECUPERACION_FRONTEND_URL:-http://localhost:3000}
     volumes:
       - imagenes-data:/app/uploads

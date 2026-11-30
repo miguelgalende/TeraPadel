@@ -4,6 +4,7 @@ import com.TeraPadel.AplicacionReservaPadel.exception.RecursoNoEncontradoExcepti
 import com.TeraPadel.AplicacionReservaPadel.model.AvisoDisponibilidad;
 import com.TeraPadel.AplicacionReservaPadel.repository.PistaMongoRepository;
 import com.TeraPadel.AplicacionReservaPadel.service.Disponibilidad;
+import com.TeraPadel.AplicacionReservaPadel.service.AvisosDeFranja;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.time.LocalDateTime;
@@ -69,8 +70,7 @@ public class ListaEsperaController {
             var pista = porId.get(aviso.idPista());
             boolean libre = Disponibilidad.libre(pista, aviso.inicio(), aviso.bloques(), ahora);
             if (libre && aviso.notificadaEn() == null) {
-                mongo.updateFirst(Query.query(Criteria.where("_id").is(aviso.id()).and("notificadaEn").is(null)),
-                        Update.update("notificadaEn", ahora), AvisoDisponibilidad.class);
+                AvisosDeFranja.notificar(mongo, aviso, ahora);
             }
             return new Vista(aviso.id(), aviso.idPista(), pista.getNombrePista(), aviso.inicio(), aviso.bloques(),
                     libre, libre && aviso.notificadaEn() == null ? ahora : aviso.notificadaEn());
