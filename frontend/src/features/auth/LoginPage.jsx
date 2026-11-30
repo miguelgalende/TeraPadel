@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import fotoPadel from "../../assets/padel1.png";
+import { FotoPortada } from "../../components/ui/FotoPortada";
 
 export default function LoginPage() {
   return (
@@ -12,7 +12,7 @@ export default function LoginPage() {
             Explorar clubes
           </Link>
         </div>
-        <img src={fotoPadel} alt="" className="aspect-[4/3] w-full rounded-panel object-cover sm:aspect-video" />
+        <FotoPortada className="aspect-[4/3] h-auto w-full rounded-panel object-cover sm:aspect-video" />
       </section>
     </div>
   );

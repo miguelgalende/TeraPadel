@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import fotoPadel from "../../assets/padel1.png";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { ClubCard } from "../../components/ui/ClubCard";
 import { EmptyState } from "../../components/ui/EmptyState";
+import { FotoPortada } from "../../components/ui/FotoPortada";
 import { ImagenConFallback } from "../../components/ui/ImagenConFallback";
 import { Input } from "../../components/ui/Input";
 import { Skeleton } from "../../components/ui/Skeleton";
@@ -190,7 +190,7 @@ export default function HomePage() {
             </Button>
           </div>
           <div className="relative mt-7 min-h-44 overflow-hidden rounded-panel bg-marca md:mt-0 md:min-h-72">
-            <img src={fotoPadel} alt="" fetchPriority="high" className="absolute inset-0 h-full w-full object-cover object-center" />
+            <FotoPortada className="absolute inset-0 h-full w-full object-cover object-center" />
           </div>
         </div>
       </section>
