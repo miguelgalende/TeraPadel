@@ -4,6 +4,7 @@ import com.TeraPadel.AplicacionReservaPadel.model.Reserva;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.data.mongodb.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -22,6 +23,7 @@ public interface ReservaMongoRepository extends MongoRepository<Reserva, String>
 
     long countByEstadoReserva(String estadoReserva);
 
-    List<Reserva> findByInicioReservaGreaterThanEqualAndInicioReservaLessThan(LocalDateTime desde, LocalDateTime hasta);
+    @Query("{ 'inicioReserva': { '$gte': ?0, '$lt': ?1 } }")
+    List<Reserva> buscarPorPeriodo(LocalDateTime desde, LocalDateTime hasta);
 
 }

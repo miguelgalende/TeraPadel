@@ -51,7 +51,7 @@ public class AdminService {
         if (dias != null) {
             if (dias < 1 || dias > 90) throw new IllegalArgumentException("El periodo debe estar entre 1 y 90 días");
             var hasta = LocalDate.now().plusDays(1).atStartOfDay();
-            var reservas = reservaRepository.findByInicioReservaGreaterThanEqualAndInicioReservaLessThan(hasta.minusDays(dias), hasta);
+            var reservas = reservaRepository.buscarPorPeriodo(hasta.minusDays(dias), hasta);
             var canceladas = reservas.stream().filter(r -> "CANCELADA".equals(r.getEstadoReserva())).count();
             var activas = reservas.stream().filter(r -> !"CANCELADA".equals(r.getEstadoReserva())
                     && !"CANCELANDO".equals(r.getEstadoReserva())).toList();

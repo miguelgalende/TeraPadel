@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.TeraPadel.AplicacionReservaPadel.model.Usuario;
+import com.TeraPadel.AplicacionReservaPadel.model.Reserva;
 import com.TeraPadel.AplicacionReservaPadel.repository.ClubMongoRepository;
 import com.TeraPadel.AplicacionReservaPadel.repository.PistaMongoRepository;
 import com.TeraPadel.AplicacionReservaPadel.repository.ReservaMongoRepository;
@@ -69,6 +70,36 @@ class MejorasIntegracionTest {
             mvc.perform(get("/api/reservas/usuario/" + usuario.getIdUsuario()).header("Authorization", "Bearer " + anterior))
                     .andExpect(status().isUnauthorized());
         } finally {
+            usuarios.deleteById(usuario.getIdUsuario());
+        }
+    }
+
+    @Test
+    void dashboardFiltraLasReservasPorPeriodo() throws Exception {
+        Usuario usuario = usuarioDePrueba();
+        try {
+            var hoy = LocalDate.now().atTime(12, 0);
+            var reciente = new Reserva();
+            reciente.setIdUsuario(usuario.getIdUsuario());
+            reciente.setIdPista("pista-prueba-" + usuario.getIdUsuario());
+            reciente.setInicioReserva(hoy);
+            reciente.setFinReserva(hoy.plusMinutes(30));
+            reciente.setEstadoReserva("ACTIVA");
+            reservas.save(reciente);
+            var antigua = new Reserva();
+            antigua.setIdUsuario(usuario.getIdUsuario());
+            antigua.setIdPista(reciente.getIdPista());
+            antigua.setInicioReserva(hoy.minusDays(31));
+            antigua.setFinReserva(hoy.minusDays(31).plusMinutes(30));
+            antigua.setEstadoReserva("ACTIVA");
+            reservas.save(antigua);
+
+            mvc.perform(get("/api/admin/dashboard").param("dias", "30").with(user("admin").roles("ADMIN")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.demandaPorHora[0].nombre").value("12:00"))
+                    .andExpect(jsonPath("$.reservasConfirmadas").value(1));
+        } finally {
+            reservas.deleteAll(reservas.findByIdUsuario(usuario.getIdUsuario()));
             usuarios.deleteById(usuario.getIdUsuario());
         }
     }
