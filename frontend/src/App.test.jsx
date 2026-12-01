@@ -97,6 +97,38 @@ test("el login entra en la app y el cierre de sesión vuelve a la portada", asyn
   expect(localStorage.getItem("usuario")).toBeNull();
 });
 
+test("cierra sesión desde el menú móvil aunque el toque quite el foco sin indicar destino", async () => {
+  const token = jwt();
+  localStorage.setItem("token", token);
+  localStorage.setItem("usuario", JSON.stringify(perfil));
+  fetch.mockImplementation(async (ruta) => ruta === "/api/usuarios/sesion"
+    ? respuesta(perfil) : respuesta({ content: [] }));
+  render(<MemoryRouter initialEntries={["/home"]}><App /></MemoryRouter>);
+  expect(await screen.findByRole("heading", { name: "Clubes disponibles" })).toBeInTheDocument();
+
+  const nav = within(screen.getByRole("navigation", { name: "Navegación principal" }));
+  const menuMovil = nav.getByRole("button", { name: "Menú" });
+  fireEvent.click(menuMovil);
+  expect(menuMovil).toHaveAttribute("aria-expanded", "true");
+  const cuenta = nav.getByText("Mi cuenta", { selector: "summary" });
+  fireEvent.click(cuenta);
+  fireEvent.pointerDown(screen.getByRole("heading", { name: "Clubes disponibles" }));
+  expect(cuenta.parentElement).not.toHaveAttribute("open");
+  fireEvent.click(cuenta);
+
+  // Safari puede perder el foco antes del clic sin transferirlo al botón.
+  fireEvent.blur(cuenta, { relatedTarget: null });
+  expect(cuenta.parentElement).toHaveAttribute("open");
+  fireEvent.click(nav.getByRole("button", { name: "Cerrar sesión" }));
+
+  expect(await screen.findByRole("heading", { name: portada })).toBeInTheDocument();
+  const navPublica = within(screen.getByRole("navigation", { name: "Navegación principal" }));
+  expect(navPublica.getByRole("button", { name: "Iniciar sesión" })).toBeInTheDocument();
+  expect(navPublica.queryByRole("button", { name: "Cerrar sesión" })).not.toBeInTheDocument();
+  expect(localStorage.getItem("token")).toBeNull();
+  expect(localStorage.getItem("usuario")).toBeNull();
+});
+
 test("borra un JWT caducado al abrir una ruta privada", async () => {
   localStorage.setItem("token", jwt(Date.now() - 60000));
   localStorage.setItem("usuario", JSON.stringify(perfil));

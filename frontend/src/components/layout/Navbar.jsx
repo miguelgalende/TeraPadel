@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import logo from "../../assets/logopadel.png";
 import useAuth from "../../hooks/useAuth";
@@ -29,6 +29,16 @@ function Navegacion() {
   const botonAcceso = useRef(null);
   const cuenta = useRef(null);
   const { user: usuario, logout } = useAuth();
+
+  useEffect(() => {
+    function cerrarCuentaDesdeFuera(evento) {
+      const desplegable = cuenta.current;
+      if (desplegable?.open && !desplegable.contains(evento.target)) desplegable.open = false;
+    }
+
+    document.addEventListener("pointerdown", cerrarCuentaDesdeFuera);
+    return () => document.removeEventListener("pointerdown", cerrarCuentaDesdeFuera);
+  }, []);
 
   function cerrarMenu() {
     if (cuenta.current) cuenta.current.open = false;
@@ -66,8 +76,8 @@ function Navegacion() {
   }
 
   function cerrarSesion() {
-    cerrarMenu();
     logout();
+    cerrarMenu();
     navigate("/", { replace: true });
   }
 
@@ -123,7 +133,10 @@ function Navegacion() {
               {["ADMIN", "CLUB_MANAGER"].includes(usuario.rolUsuario) && <EnlaceNav to="/admin" onClick={cerrarMenu}>Administración</EnlaceNav>}
 
               <details ref={cuenta} className="relative" onBlur={(evento) => {
-                if (!evento.currentTarget.contains(evento.relatedTarget)) evento.currentTarget.open = false;
+                // Safari puede quitar el foco antes de activar un botón del propio desplegable.
+                if (evento.relatedTarget && !evento.currentTarget.contains(evento.relatedTarget)) {
+                  evento.currentTarget.open = false;
+                }
               }}>
                 <summary className={`${perfil} flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden`}>
                   Mi cuenta
