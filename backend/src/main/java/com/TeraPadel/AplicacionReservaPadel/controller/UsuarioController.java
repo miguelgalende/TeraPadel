@@ -13,7 +13,14 @@ import com.TeraPadel.AplicacionReservaPadel.service.EnlacesCuenta;
 import com.TeraPadel.AplicacionReservaPadel.service.PoliticaContrasena;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.security.Principal;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -33,14 +41,16 @@ public class UsuarioController {
     private final JwtUtil jwtUtil;
     private final PasswordEncoder passwordEncoder;
     private final EnlacesCuenta enlaces;
+    private final MongoTemplate mongo;
     private final String hashComprobacion;
 
     public UsuarioController(UsuarioMongoRepository usuarioMongoRepository, JwtUtil jwtUtil,
-            PasswordEncoder passwordEncoder, EnlacesCuenta enlaces) {
+            PasswordEncoder passwordEncoder, EnlacesCuenta enlaces, MongoTemplate mongo) {
         this.usuarioMongoRepository = usuarioMongoRepository;
         this.jwtUtil = jwtUtil;
         this.passwordEncoder = passwordEncoder;
         this.enlaces = enlaces;
+        this.mongo = mongo;
         this.hashComprobacion = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
@@ -104,10 +114,50 @@ public class UsuarioController {
 
     @GetMapping("/sesion")
     public ResponseEntity<UsuarioDto> consultarSesion(Principal principal) {
-        Usuario usuario = usuarioMongoRepository.findByEmailUsuario(principal.getName())
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(aDto(cuentaActual(principal)));
+    }
+
+    public record Perfil(String nombreUsuario, String apellidosUsuario, String dniUsuario, String telefonoUsuario,
+            String emailUsuario) {}
+
+    public record CambiosPerfil(
+            @NotBlank(message = "El nombre es obligatorio") String nombreUsuario,
+            String apellidosUsuario,
+            @Pattern(regexp = "^$|^\\d{8}[a-zA-Z]$", message = "Introduce ocho dígitos y una letra") String dniUsuario,
+            @Pattern(regexp = "^$|^[0-9+ ]{9,15}$", message = "El teléfono no es válido") String telefonoUsuario) {}
+
+    @GetMapping("/perfil")
+    public ResponseEntity<Perfil> consultarPerfil(Principal principal) {
+        return perfil(cuentaActual(principal));
+    }
+
+    @PutMapping("/perfil")
+    public ResponseEntity<Perfil> actualizarPerfil(@Valid @RequestBody CambiosPerfil cambios, Principal principal) {
+        var usuario = cuentaActual(principal);
+        var consulta = Query.query(Criteria.where("_id").is(usuario.getIdUsuario())
+                .and("versionCredencial").is(usuario.getVersionCredencial()));
+        var datos = Update.update("nombreUsuario", cambios.nombreUsuario().strip())
+                .set("apellidosUsuario", limpiar(cambios.apellidosUsuario()))
+                .set("dniUsuario", limpiar(cambios.dniUsuario()).toUpperCase(Locale.ROOT))
+                .set("telefonoUsuario", limpiar(cambios.telefonoUsuario()));
+        var guardado = mongo.findAndModify(consulta, datos, FindAndModifyOptions.options().returnNew(true), Usuario.class);
+        if (guardado == null) throw new CredencialesInvalidasException("Tu sesión ha caducado.");
+        return perfil(guardado);
+    }
+
+    private Usuario cuentaActual(Principal principal) {
+        return usuarioMongoRepository.findByEmailUsuario(principal.getName())
                 .filter(cuenta -> !cuenta.correoPendiente())
                 .orElseThrow(() -> new CredencialesInvalidasException("Tu sesión ha caducado."));
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(aDto(usuario));
+    }
+
+    private static String limpiar(String valor) {
+        return valor == null ? "" : valor.strip();
+    }
+
+    private ResponseEntity<Perfil> perfil(Usuario usuario) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Perfil(usuario.getNombreUsuario(),
+                usuario.getApellidosUsuario(), usuario.getDniUsuario(), usuario.getTelefonoUsuario(), usuario.getEmailUsuario()));
     }
 
     private UsuarioDto aDto(Usuario usuario) {

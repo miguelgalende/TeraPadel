@@ -25,6 +25,8 @@ public class Usuario {
 
     private String telefonoUsuario;
 
+    private String dniUsuario;
+
     private String emailUsuario;
 
     private String contraseñaUsuario;

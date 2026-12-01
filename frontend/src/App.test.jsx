@@ -36,7 +36,7 @@ test("muestra la portada pública con los dos botones en el header y un pie lega
   expect(fetch).not.toHaveBeenCalled();
 });
 
-test.each(["/home", "/pista?club=uno", "/partidos-abiertos", "/partido/codigo", "/reservas", "/admin"])(
+test.each(["/home", "/pista?club=uno", "/partidos-abiertos", "/partido/codigo", "/reservas", "/mi-cuenta", "/admin"])(
   "redirige %s a la portada sin consultar recursos privados",
   async (ruta) => {
     render(<MemoryRouter initialEntries={[ruta]}><App /></MemoryRouter>);
@@ -58,8 +58,13 @@ test("el pie enlaza a políticas con información de la aplicación", async () =
 
 test("el login entra en la app y el cierre de sesión vuelve a la portada", async () => {
   const token = jwt();
-  fetch.mockImplementation(async (ruta) => ruta === "/api/usuarios/login"
-    ? respuesta({ token, usuario: perfil }) : respuesta({ content: [] }));
+  const datosPersonales = { ...perfil, apellidosUsuario: "Pérez", telefonoUsuario: "600123456" };
+  fetch.mockImplementation(async (ruta, opciones) => {
+    if (ruta === "/api/usuarios/login") return respuesta({ token, usuario: perfil });
+    if (ruta === "/api/usuarios/perfil") return respuesta(opciones.method === "PUT"
+      ? { ...datosPersonales, ...JSON.parse(opciones.body) } : datosPersonales);
+    return respuesta({ content: [] });
+  });
   render(<MemoryRouter><App /></MemoryRouter>);
   fireEvent.click(screen.getByRole("button", { name: "Iniciar sesión" }));
   fireEvent.change(screen.getByLabelText("Correo electrónico"), { target: { value: "ana@terapadel.test" } });
@@ -69,8 +74,24 @@ test("el login entra en la app y el cierre de sesión vuelve a la portada", asyn
   expect(await screen.findByRole("heading", { name: "Clubes disponibles" })).toBeInTheDocument();
   expect(within(screen.getByRole("banner")).getByRole("link", { name: "Mis reservas" })).toBeInTheDocument();
   expect(localStorage.getItem("token")).toBe(token);
-  fireEvent.click(screen.getByText("Mi cuenta"));
-  fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+  const cabecera = within(screen.getByRole("banner"));
+  fireEvent.click(cabecera.getByText("Mi cuenta", { selector: "summary" }));
+  fireEvent.click(cabecera.getByRole("link", { name: "Ver perfil" }));
+  expect(await screen.findByRole("heading", { name: "Datos personales" })).toBeInTheDocument();
+  expect(await screen.findByText("600123456")).toBeInTheDocument();
+  expect(screen.getByText("Pérez")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Editar datos" }));
+  fireEvent.change(screen.getByLabelText("DNI"), { target: { value: "12345678Z" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+  expect(await screen.findByText("12345678Z")).toBeInTheDocument();
+  const cabeceraPerfil = within(screen.getByRole("banner"));
+  const cuenta = cabeceraPerfil.getByText("Mi cuenta", { selector: "summary" });
+  fireEvent.click(cuenta);
+  fireEvent.keyDown(cuenta, { key: "Escape" });
+  expect(cuenta.parentElement).not.toHaveAttribute("open");
+  expect(cuenta).toHaveFocus();
+  fireEvent.click(cuenta);
+  fireEvent.click(cabeceraPerfil.getByRole("button", { name: "Cerrar sesión" }));
   expect(await screen.findByRole("heading", { name: portada })).toBeInTheDocument();
   expect(localStorage.getItem("token")).toBeNull();
   expect(localStorage.getItem("usuario")).toBeNull();

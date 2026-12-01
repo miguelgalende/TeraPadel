@@ -30,7 +30,10 @@ function Navegacion() {
   const cuenta = useRef(null);
   const { user: usuario, logout } = useAuth();
 
-  const cerrarMenu = () => setMenuAbierto(false);
+  function cerrarMenu() {
+    if (cuenta.current) cuenta.current.open = false;
+    setMenuAbierto(false);
+  }
 
   function abrirModal(tipo, boton) {
     botonAcceso.current = boton;
@@ -44,7 +47,6 @@ function Navegacion() {
       const boton = botonAcceso.current;
       if (boton?.getClientRects().length) boton.focus();
       else if (botonMenu.current?.getClientRects().length) botonMenu.current.focus();
-      else cuenta.current?.querySelector("summary").focus();
     });
   }
 
@@ -52,23 +54,21 @@ function Navegacion() {
     navigate(destino, { replace: true });
   }
 
-  function cerrarSesion() {
-    cuenta.current.open = false;
-    cerrarMenu();
-    logout();
-    navigate("/", { replace: true });
-  }
-
   function gestionarEscape(evento) {
     if (evento.key !== "Escape") return;
     if (cuenta.current?.open) {
       cuenta.current.open = false;
       cuenta.current.querySelector("summary").focus();
-      evento.stopPropagation();
     } else if (menuAbierto) {
       cerrarMenu();
       botonMenu.current.focus();
     }
+  }
+
+  function cerrarSesion() {
+    cerrarMenu();
+    logout();
+    navigate("/", { replace: true });
   }
 
   return (
@@ -103,7 +103,7 @@ function Navegacion() {
               aria-expanded={menuAbierto}
               aria-controls="menu-principal"
               className={`${perfil} grid size-11 shrink-0 place-items-center p-0 lg:hidden`}
-              onClick={() => setMenuAbierto(!menuAbierto)}
+              onClick={() => menuAbierto ? cerrarMenu() : setMenuAbierto(true)}
             >
               <span className="sr-only">{menuAbierto ? "Cerrar menú" : "Menú"}</span>
               <span aria-hidden="true" className="relative block h-5 w-6">
@@ -129,9 +129,10 @@ function Navegacion() {
                   Mi cuenta
                   <span aria-hidden="true" className="mb-1 size-2 rotate-45 border-b-2 border-r-2 border-current" />
                 </summary>
-                <div className="mt-2 min-w-48 rounded-tarjeta bg-superficie p-3 text-marca shadow-flotante lg:absolute lg:right-0 lg:top-full">
-                  {usuario.nombreUsuario && <p className="break-words px-2 pb-2 text-sm font-semibold">{usuario.nombreUsuario}</p>}
-                  <Button variant="ghost" onClick={cerrarSesion} className="w-full">Cerrar sesión</Button>
+                <div className="mt-2 grid min-w-44 gap-1 rounded-tarjeta bg-superficie p-2 text-marca shadow-flotante lg:absolute lg:right-0 lg:top-full">
+                  <NavLink to="/mi-cuenta" onClick={cerrarMenu}
+                    className={({ isActive }) => `${enlace} ${isActive ? "bg-lima" : "hover:bg-fondo"}`}>Ver perfil</NavLink>
+                  <Button variant="danger" onClick={cerrarSesion} className="w-full !justify-start !px-3">Cerrar sesión</Button>
                 </div>
               </details>
             </div>

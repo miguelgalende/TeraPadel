@@ -171,6 +171,30 @@ class MejorasIntegracionTest {
     }
 
     @Test
+    void elPerfilEsPrivadoYElDniNoSeExponeEnLaSesion() throws Exception {
+        String ruta = "/api/usuarios/perfil";
+        mvc.perform(get(ruta)).andExpect(status().isUnauthorized());
+        mvc.perform(put(ruta)).andExpect(status().isUnauthorized());
+        var usuario = usuarioDePrueba();
+        try {
+            String token = campo(login(usuario.getEmailUsuario(), "clave-anterior").andExpect(status().isOk()), "token");
+            mvc.perform(conToken(get(ruta), token)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.dniUsuario").doesNotExist());
+            enviar(conToken(put(ruta), token), Map.of("nombreUsuario", "Ana",
+                    "dniUsuario", "12345678z", "telefonoUsuario", "600123456", "rolUsuario", "ADMIN"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.dniUsuario").value("12345678Z"))
+                    .andExpect(jsonPath("$.telefonoUsuario").value("600123456"));
+            mvc.perform(conToken(get(ruta), token)).andExpect(jsonPath("$.dniUsuario").value("12345678Z"));
+            mvc.perform(conToken(get("/api/usuarios/sesion"), token)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.dniUsuario").doesNotExist()).andExpect(jsonPath("$.rolUsuario").value("USER"));
+            enviar(conToken(put(ruta), token), Map.of("nombreUsuario", "Ana", "dniUsuario", "123"))
+                    .andExpect(status().isBadRequest());
+        } finally {
+            usuarios.delete(usuario);
+        }
+    }
+
+    @Test
     void lasRutasInternasExigenJwtYElDashboardExigeRolAdmin() throws Exception {
         var rutas = List.of("/api/usuarios/sesion", "/api/clubs/listar", "/api/clubs/club-1",
                 "/api/pistas/pista-1", "/api/pistas/club/club-1", "/api/pistas/disponibilidad",

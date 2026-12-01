@@ -6,6 +6,7 @@ import useAuth from "../hooks/useAuth";
 import LoginPage from "../features/auth/LoginPage";
 
 const HomePage = lazy(() => import("../features/clubes/HomePage"));
+const MiCuentaPage = lazy(() => import("../features/auth/MiCuentaPage"));
 const RecuperacionPage = lazy(() => import("../features/auth/RecuperacionPage"));
 const VerificacionPage = lazy(() => import("../features/auth/VerificacionPage"));
 const PistaPage = lazy(() => import("../features/pistas/PistaPage"));
@@ -84,6 +85,7 @@ export default function AppRouter() {
             <Route path="/home" element={<HomePage />} />
             <Route path="/pista" element={<PistaPage />} />
             <Route path="/reservas" element={<ReservasPage />} />
+            <Route path="/mi-cuenta" element={<MiCuentaPage />} />
             <Route path="/partido/:codigo" element={<PartidoPage />} />
             <Route path="/partidos-abiertos" element={<PartidosAbiertosPage />} />
             <Route path="/admin" element={<Administracion />} />
