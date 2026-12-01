@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: terapadel-portfolio
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile.demo-public
+    healthCheckPath: /
+    autoDeployTrigger: "off"
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: APP_DEMO_JUGADOR_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true

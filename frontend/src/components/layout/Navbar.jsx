@@ -138,8 +138,10 @@ function Navegacion() {
             </div>
           </> : (
             <div className="flex shrink-0 items-center gap-2 whitespace-nowrap sm:gap-3">
-              <button type="button" className={`${perfil} min-h-11 !px-2 !text-xs sm:!px-4 sm:!text-sm`}
-                onClick={(evento) => abrirModal("registro", evento.currentTarget)}>Registrarse</button>
+              {process.env.REACT_APP_DEMO_PUBLICA !== "true" && (
+                <button type="button" className={`${perfil} min-h-11 !px-2 !text-xs sm:!px-4 sm:!text-sm`}
+                  onClick={(evento) => abrirModal("registro", evento.currentTarget)}>Registrarse</button>
+              )}
               <Button className="!px-2 !text-xs sm:!px-4 sm:!text-sm"
                 onClick={(evento) => abrirModal("login", evento.currentTarget)}>Iniciar sesión</Button>
             </div>

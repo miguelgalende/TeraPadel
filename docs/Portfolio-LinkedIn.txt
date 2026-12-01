@@ -1,0 +1,66 @@
+TERAPADEL · VÍDEO Y LINKEDIN
+
+Guion de 75 segundos
+
+00:00–00:13 · Buscar una pista
+Pantalla: inicia sesión como jugador. En Explorar clubes, selecciona mañana,
+18:00 y 30 minutos. Pulsa Buscar horarios libres.
+Digo: «TeraPadel es una app que desarrollé para buscar una pista de pádel
+disponible y reservarla. Aquí busco media hora para mañana en Monteverde».
+
+00:13–00:28 · Confirmar como jugador
+Pantalla: en Club Pádel Monteverde, pulsa Reservar Pista Central y Confirmar
+reserva. Abre Mis reservas y muestra el horario confirmado.
+Digo: «Elijo la pista y confirmo la franja. Desde Mis reservas puedo ver
+el horario y gestionar la reserva».
+
+00:28–00:47 · Bloquear como gestor
+Pantalla: Mi cuenta → Cerrar sesión. Entra como gestor. Abre Administración →
+Calendario, elige Pista Central, mañana y Día. Pulsa Libre a las 18:30 y luego
+Bloquear franja. Muestra el cambio a Bloqueada.
+Digo: «Cambio al perfil de gestor y bloqueo la media hora siguiente.
+El responsable solo gestiona los clubes que tiene asignados».
+
+00:47–00:55 · Volver a consultar disponibilidad
+Pantalla: vuelve al perfil de jugador. Busca mañana desde las 18:30,
+30 minutos, y muestra la siguiente franja que ofrece Pista Central.
+Digo: «Al volver a consultar, la franja bloqueada deja de ofrecerse».
+
+00:55–01:15 · Demostrar la garantía del backend
+Pantalla: muestra la ejecución de la prueba de integración documentada en el
+README. Señala la barrera, los códigos 200 y 409 y la comprobación en MongoDB.
+Digo: «Esta prueba con MongoDB real lanza dos confirmaciones para la misma
+franja. Una devuelve 200, la otra 409, y queda una sola reserva. Además, si
+se pierde la respuesta, repetir la misma clave de idempotencia devuelve el
+identificador original».
+
+Publicación de LinkedIn
+
+He desarrollado TeraPadel, una aplicación para encontrar pistas de pádel
+disponibles, reservarlas y gestionar el calendario de un club.
+
+La parte que más me interesó fue resolver qué ocurre cuando dos personas
+intentan reservar la misma pista a la vez. En Java 21 y Spring Boot, hago
+que MongoDB decida y reclame la franja en una operación atómica. Una prueba
+de integración lanza las dos peticiones y comprueba que una se confirma,
+la otra recibe un conflicto y solo queda una reserva guardada.
+
+También implementé una clave de idempotencia para que, si se pierde la
+respuesta, el cliente pueda reintentar sin crear otra reserva.
+
+El repositorio incluye los pasos para arrancar la demo con Docker y
+reproducir la prueba.
+https://github.com/miguelgalende/TeraPadel
+
+Destacado · Vídeo
+Título: TeraPadel | Reservas concurrentes con Java y MongoDB
+Descripción: Una reserva desde el perfil de jugador, un bloqueo de pista
+desde el perfil de gestor y una prueba de integración que comprueba que
+dos peticiones simultáneas solo generan una reserva.
+
+Destacado · Repositorio
+Título: TeraPadel | Backend Java y demo con Docker
+Descripción: Proyecto de reservas de pádel con Java 21, Spring Boot y
+MongoDB. Incluye una demo reproducible, confirmaciones idempotentes y
+pruebas de integración con MongoDB real.
+Enlace: https://github.com/miguelgalende/TeraPadel

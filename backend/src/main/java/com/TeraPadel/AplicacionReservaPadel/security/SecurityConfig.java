@@ -5,6 +5,8 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -28,18 +30,35 @@ public class SecurityConfig {
     @Value("${app.cors.allowed-origins:http://localhost:3000}")
     private String allowedOrigins;
 
-    public SecurityConfig(JwtFilter jwtFilter) {
+    private final Environment entorno;
+
+    public SecurityConfig(JwtFilter jwtFilter, Environment entorno) {
         this.jwtFilter = jwtFilter;
+        this.entorno = entorno;
     }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        boolean demoPublica = entorno.acceptsProfiles(Profiles.of("demo-public"));
 
         http
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(sesion -> sesion.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth
+                .authorizeHttpRequests(auth -> {
+                    if (demoPublica) {
+                        auth.requestMatchers(HttpMethod.GET, "/", "/index.html", "/static/**", "/fonts/**", "/demo/**",
+                                "/favicon.ico", "/manifest.json", "/logo192.png", "/logo512.png", "/robots.txt",
+                                "/login", "/home", "/pista", "/reservas", "/mi-cuenta", "/partido/*", "/partidos-abiertos",
+                                "/aviso-legal", "/privacidad", "/cookies", "/condiciones-de-uso", "/ayuda").permitAll()
+                            .requestMatchers("/admin", "/api/admin/**", "/api/usuarios/listar", "/api/reservas/listar",
+                                    "/reserva-padel/**", "/reserva-padel-ui/**", "/v3/api-docs/**", "/swagger-ui/**", "/test/**").denyAll()
+                            .requestMatchers(HttpMethod.POST, "/api/usuarios/login").permitAll()
+                            .requestMatchers(HttpMethod.POST, "/api/usuarios/**", "/api/imagenes", "/api/clubs/**", "/api/pistas/**").denyAll()
+                            .requestMatchers(HttpMethod.PUT, "/api/usuarios/perfil", "/api/clubs/**", "/api/pistas/**").denyAll()
+                            .requestMatchers(HttpMethod.DELETE, "/api/clubs/**", "/api/pistas/**").denyAll();
+                    }
+                    auth
                         // Documentacion / swagger
                         .requestMatchers("/reserva-padel", "/reserva-padel-ui/**", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/webjars/**")
@@ -71,8 +90,14 @@ public class SecurityConfig {
                         .requestMatchers("/api/reservas/**").authenticated()
 
                         // Cualquier otra ruta no contemplada explicitamente requiere login
-                        .anyRequest().authenticated())
-                .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+                        .anyRequest().authenticated();
+                })
+                .exceptionHandling(ex -> {
+                    ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED));
+                    if (demoPublica) {
+                        ex.accessDeniedHandler((request, response, denied) -> response.setStatus(HttpStatus.FORBIDDEN.value()));
+                    }
+                })
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

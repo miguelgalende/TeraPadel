@@ -133,7 +133,7 @@ export default function AuthModal({ registro = false, onClose, navigate, aviso }
         <Button type="submit" loading={enviando} className="mt-4 w-full">
           {registro ? "Crear cuenta" : "Entrar"}
         </Button>
-        {!registro && !enviando && <Link to="/recuperar-contrasena" onClick={onClose} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">
+        {!registro && !enviando && process.env.REACT_APP_DEMO_PUBLICA !== "true" && <Link to="/recuperar-contrasena" onClick={onClose} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">
           ¿Has olvidado tu contraseña?
         </Link>}
       </form>}

@@ -1,0 +1,16 @@
+**
+!frontend/
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/public/
+!frontend/public/**
+!frontend/src/
+!frontend/src/**
+!frontend/tailwind.config.js
+!backend/
+!backend/.mvn/
+!backend/.mvn/**
+!backend/mvnw
+!backend/pom.xml
+!backend/src/
+!backend/src/**

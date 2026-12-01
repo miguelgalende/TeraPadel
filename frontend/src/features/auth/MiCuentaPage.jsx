@@ -100,7 +100,9 @@ export default function MiCuentaPage() {
                 </div>
               ))}
             </dl>
-            <Button className="mt-5" variant="secondary" onClick={editar}>Editar datos</Button>
+            {process.env.REACT_APP_DEMO_PUBLICA !== "true" && (
+              <Button className="mt-5" variant="secondary" onClick={editar}>Editar datos</Button>
+            )}
           </>
         ))}
         {aviso && <p role="status" className="mt-4 text-sm text-exito">{aviso}</p>}

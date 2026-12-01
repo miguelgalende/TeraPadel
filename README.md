@@ -15,6 +15,46 @@ La [guía de TeraPadel en PDF](docs/Guia-TeraPadel.pdf) recoge las funciones par
 - Consulta el arranque con `docker compose logs -f backend`.
 - Detén el proyecto con `docker compose down`. MongoDB conserva sus datos en el volumen de Compose.
 
+## Probar la demo
+
+Requiere Docker con Compose **2.24.4 o posterior**. Ejecuta desde la raíz:
+
+```bash
+docker compose -p terapadel-demo --env-file demo/local.env -f compose.yaml -f compose.demo.yaml --profile mailpit up --build -d
+```
+
+Abre [TeraPadel](http://localhost:3100), [Mailpit](http://localhost:8125) o [Swagger UI](http://localhost:8190/reserva-padel-ui). Esta demo escucha en la interfaz local y usa el proyecto de Compose `terapadel-demo`, la base `terapadel_demo` y volúmenes separados de la instalación habitual. Las credenciales de esta tabla son ficticias y corresponden a cuentas ya verificadas de la demo local.
+
+| Perfil | Correo | Contraseña | Acceso |
+|---|---|---|---|
+| Jugador | `jugador@terapadel.test` | `JugadorDemo26!` | Catálogo, reservas, lista de espera y partidos |
+| Gestor | `gestor@terapadel.test` | `GestorDemo26!` | Gestión de Club Pádel Monteverde |
+| Administrador | `admin@terapadel.test` | `AdminDemo26!` | Administración global |
+
+La demo siembra dos clubes y cuatro pistas con imágenes del proyecto. En **Mis reservas** hay una reserva inicial en **Pista Arena**, dos días después del primer arranque. Los reinicios conservan los datos y reutilizan la muestra mientras es futura. Cuando vence se programa otra y la anterior queda en el historial.
+
+### Tres escenarios
+
+1. **Buscar y reservar.** Como jugador, elige mañana en **Fecha de juego**, `18:00` en **A partir de** y **30 minutos**. Pulsa **Buscar horarios libres → Reservar Pista Central** en Club Pádel Monteverde → **Confirmar reserva**. Consulta el resultado en **Mis reservas**.
+2. **Bloqueo y disponibilidad.** Como gestor, abre **Administración → Calendario**, selecciona **Pista Central**, mañana y vista **Día**. Abre la franja `18:30` y pulsa **Bloquear franja**. Como jugador, repite la búsqueda desde `18:30`. Para Pista Central se ofrece la siguiente franja disponible y su ficha muestra `18:30` bloqueada. Para repetir el recorrido, cancela la reserva creada y usa **Quitar bloqueo** en el calendario.
+3. **Prueba real de concurrencia.** Usa el MongoDB aislado del apartado [Reproducir con MongoDB real](#reproducir-con-mongodb-real). Añade `-Dtest=MejorasIntegracionTest#dosJugadoresQueConfirmanLaMismaFranjaSoloCreanUnaReserva` al comando de Maven. Dos solicitudes arrancan tras una barrera y la prueba verifica HTTP `200` y `409`, una sola reserva en MongoDB y un único bloque ocupado.
+
+Para detener solo la demo, ejecuta el mismo prefijo de Compose con `stop` en lugar de `up --build -d`.
+
+El guion, el texto de LinkedIn y las fichas para Destacado están en [Portfolio y LinkedIn](docs/Portfolio-LinkedIn.txt).
+
+### Opción online para portfolio
+
+La imagen [Dockerfile.demo-public](Dockerfile.demo-public) sirve React y la API desde el mismo origen. [render.yaml](render.yaml) define un único servicio web Free con despliegue manual. El perfil `demo-public` exige una base separada llamada `terapadel_portfolio`, siembra solo un jugador y usa imágenes empaquetadas en la imagen. Se mantienen el catálogo, las reservas y los partidos. La administración, las subidas, la edición de perfil y los flujos de registro y recuperación quedan disponibles en local. La cuenta online es compartida y la demo usa datos ficticios.
+
+Tras autorizar el despliegue:
+
+1. Crea un proyecto de demo y un clúster **Free** en Atlas. Crea un usuario de base de datos con acceso de lectura y escritura solo a `terapadel_portfolio` y prepara la URI TLS `mongodb+srv://…/terapadel_portfolio?...`. El driver de Spring se configura mediante `MONGODB_URI`. [Conexión a Atlas](https://www.mongodb.com/docs/atlas/driver-connection/)
+2. En Render, prepara el Blueprint desde el repositorio y confirma que el servicio está en el plan **Free**. Configura `MONGODB_URI` y una nueva `APP_DEMO_JUGADOR_PASSWORD` de 12 a 72 bytes. Render genera `JWT_SECRET`. Autoriza en Atlas los rangos de salida del servicio de Render y después inicia el despliegue. [Blueprints](https://render.com/docs/blueprint-spec) · [Rangos de salida](https://render.com/docs/outbound-ip-addresses)
+3. Comprueba el acceso con `jugador@terapadel.test` y la clave online elegida. Comparte únicamente la cuenta ficticia de jugador. Verifica las rutas internas al recargar la página, las imágenes y una reserva.
+
+Render Free entra en reposo a los 15 minutos de inactividad y volver a arrancar tarda aproximadamente un minuto. Su sistema de archivos es efímero y los puertos SMTP 25, 465 y 587 están bloqueados. El espacio de trabajo recibe 750 horas gratuitas al mes. Con un método de pago, los excesos de transferencia o compilación pueden generar cargos; sin él se aplican las suspensiones descritas por Render. Atlas Free admite 0,5 GB, usa MongoDB 8.0 y puede pausarse tras 30 días sin conexiones. TeraPadel usa operaciones atómicas sobre documentos e índices TTL, por lo que la demo no requiere transacciones multidocumento ni una topología MongoDB especial. La compatibilidad con Atlas se basa en su documentación y queda pendiente de confirmación en una cuenta real autorizada. [Render Free](https://render.com/docs/free) · [Facturación de Render](https://render.com/docs/faq#all-of-my-services-run-on-free-instances-can-i-still-be-billed) · [Límites de Atlas Free](https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/)
+
 Si vas a publicar la aplicación, rellena `REACT_APP_CONTACTO_PUBLICO` con el correo público de soporte y privacidad en el `.env` de Compose. Este valor se muestra en el frontend y se incorpora al compilar. Revisa la identificación del responsable y completa la política de privacidad con la base jurídica, destinatarios, transferencias y plazos de conservación que correspondan a tu instalación.
 
 ## Imágenes y correo de cuenta

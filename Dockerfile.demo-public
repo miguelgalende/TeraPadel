@@ -1,0 +1,26 @@
+FROM node:22-bookworm-slim AS frontend
+WORKDIR /app
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/public/ public/
+COPY frontend/src/ src/
+COPY frontend/tailwind.config.js ./
+RUN mkdir -p public/demo \
+    && cp src/assets/portada-768.webp public/demo/monteverde.webp \
+    && cp src/assets/padel1.png public/demo/rio.png \
+    && REACT_APP_DEMO_PUBLICA=true npm run build
+
+FROM eclipse-temurin:21-jdk AS backend
+WORKDIR /app
+COPY backend/.mvn/ .mvn/
+COPY backend/pom.xml backend/mvnw ./
+COPY backend/src/ src/
+COPY --from=frontend /app/build/ src/main/resources/static/
+RUN sh ./mvnw -B -DskipTests package
+
+FROM eclipse-temurin:21-jre
+WORKDIR /app
+COPY --from=backend /app/target/AplicacionReservaPadel-0.0.1-SNAPSHOT.jar app.jar
+ENV SPRING_PROFILES_ACTIVE=demo-public
+EXPOSE 10000
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=50.0", "-XX:ActiveProcessorCount=2", "-jar", "app.jar"]
