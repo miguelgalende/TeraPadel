@@ -57,3 +57,27 @@ Con el proyecto arrancado y durante un periodo sin escrituras, ejecuta `pwsh -Fi
 ## Integración continua
 
 El job de backend ejecuta `sh ./mvnw -B verify` con Java 21 y MongoDB en `127.0.0.1:27017`. El job de frontend usa Node 22, instala con `npm ci`, compila con `npm run build` y ejecuta las pruebas con `npm test -- --watchAll=false --runInBand`. Cada job se ejecuta en el directorio de su aplicación.
+
+## Confirmaciones de reserva y reintentos
+
+`POST /api/reservas/crear` acepta la cabecera opcional `Idempotency-Key` con 1 a 128 caracteres ASCII visibles. Usa una clave aleatoria por intento. Tras un fallo de red o una respuesta `503`, repite la petición con el mismo JWT, la misma clave y los mismos datos. La respuesta `200` conserva su formato y su `idReserva`. Una clave del mismo usuario con un cuerpo válido distinto recibe `409`. Los clientes sin cabecera siguen usando el flujo anterior.
+
+MongoDB guarda cada intento en `intentos_reserva`, identificado por una huella de la clave y del usuario autenticado. La decisión y la ocupación de los bloques se escriben juntas en la pista. La reserva se inserta con un identificador fijo para ese intento y la cola de correo usa un identificador único para la confirmación. Si el proceso se interrumpe, repetir la petición o esperar al recuperador periódico permite completar el intento desde el último paso guardado. Un intento que ya ocupó los bloques conserva esa decisión tras un reinicio. Si todavía no ocupó la pista y el horario ya empezó, se resuelve como conflicto.
+
+El intento se conserva **siete días desde que se completa**. Mientras está pendiente permanece disponible para recuperación. El índice TTL elimina los intentos completados al vencer. Si la reserva se cancela durante el periodo de retención, repetir la confirmación devuelve el mismo identificador y el estado de cancelación, sin volver a ocupar la pista. Una vez eliminado el intento, el servidor puede tratar la clave como nueva. La colección, el índice y los campos de recuperación se incorporan sin migrar reservas existentes ni cambiar la topología de MongoDB.
+
+### Reproducir con MongoDB real
+
+Arranca un MongoDB de pruebas separado de la instancia local de la aplicación.
+
+```bash
+docker run --rm -d --name terapadel-mongo-test -p 127.0.0.1:27027:27017 mongo:7.0
+cd backend
+SPRING_DATA_MONGODB_URI=mongodb://127.0.0.1:27027/terapadel_test \
+SPRING_DATA_MONGODB_AUTO_INDEX_CREATION=true \
+sh ./mvnw -B verify
+```
+
+`MejorasIntegracionTest` coordina las peticiones simultáneas mediante una barrera y comprueba las respuestas HTTP y los documentos guardados. Cubre la doble confirmación de una franja, la carrera entre edición y cancelación, el aforo de un partido, los permisos de un gestor y los reintentos por clave. También inicia el recuperador con datos que representan una interrupción después de ocupar la franja, antes y después de guardar la reserva.
+
+Para comprobarlo desde la app, selecciona una pista y un horario. Tras un fallo de red vuelve a pulsar **Confirmar reserva** con la misma selección y comprueba en la pestaña Red del navegador que se repite `Idempotency-Key`. Si cambias la selección, la siguiente petición lleva una clave distinta.

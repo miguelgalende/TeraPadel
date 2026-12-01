@@ -1,5 +1,6 @@
 package com.TeraPadel.AplicacionReservaPadel.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.util.List;
@@ -30,5 +31,11 @@ public class Pista {
     private Map<String, List<String>> horarioSemanal;
 
     private Map<String, List<String>> bloqueosPorDia;
+
+    @JsonIgnore
+    private Map<String, Boolean> confirmacionesReserva;
+
+    @JsonIgnore
+    private Long revisionConfirmaciones;
 
 }

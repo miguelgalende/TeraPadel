@@ -6,11 +6,12 @@ export const api = async (endpoint, { sinSesion = false, tipoRespuesta, ...optio
   const token = sinSesion ? null : obtenerToken();
 
   const config = {
+    ...options,
     headers: {
       ...(!(options.body instanceof FormData) && { "Content-Type": "application/json" }),
       ...(token && { Authorization: `Bearer ${token}` }),
+      ...options.headers,
     },
-    ...options,
   };
 
   const response = await fetch(`${API_URL}${endpoint}`, config);

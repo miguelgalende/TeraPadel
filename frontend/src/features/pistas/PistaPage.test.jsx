@@ -46,8 +46,34 @@ test("valida los bloques, confirma el intervalo y actualiza las horas ocupadas",
   expect(crearReserva).toHaveBeenCalledWith({
     idPista: "p1", idUsuario: "u1", inicioReserva: fecha + "T22:30:00",
     finReserva: "2100-01-01T00:00:00", estadoReserva: "ACTIVA",
-  });
+  }, expect.stringMatching(/^[a-f0-9]{32}$/));
   expect(screen.getByRole("button", { name: "23:30 Ocupada" })).toBeDisabled();
+});
+
+test("reutiliza la clave al fallar la conexión y la cambia al editar la selección", async () => {
+  const fecha = "2099-12-30";
+  const pista = { idPista: "p2", nombrePista: "Pista norte", horario: ["09:00", "09:30"] };
+  getUser.mockReturnValue({ idUsuario: "u1" });
+  getClub.mockResolvedValue(null);
+  crearReserva.mockClear()
+    .mockRejectedValueOnce(new TypeError("Conexión interrumpida"))
+    .mockRejectedValueOnce(new TypeError("Vuelve a intentarlo"))
+    .mockResolvedValueOnce({ idReserva: "r1" });
+  render(<MemoryRouter initialEntries={[{ pathname: "/pista", state: { pista } }]}><PistaPage /></MemoryRouter>);
+
+  fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: fecha } });
+  fireEvent.click(screen.getByRole("button", { name: "09:00 Libre" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar reserva" }));
+  expect(screen.getByRole("button", { name: "Confirmando…" })).toBeDisabled();
+  await screen.findByText("Conexión interrumpida");
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar reserva" }));
+  await screen.findByText("Vuelve a intentarlo");
+  expect(crearReserva.mock.calls[0]).toEqual(crearReserva.mock.calls[1]);
+
+  fireEvent.click(screen.getByRole("button", { name: "09:30 Libre" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar reserva" }));
+  await screen.findByText("Reserva confirmada. Puedes consultarla en Mis reservas.");
+  expect(crearReserva.mock.calls[2][1]).not.toBe(crearReserva.mock.calls[0][1]);
 });
 
 test("conserva la fecha y consulta de nuevo la pista si el servidor devuelve un conflicto", async () => {

@@ -21,8 +21,9 @@ public class ReservaController {
     }
 
     @PostMapping("/crear")
-    public ResponseEntity<ReservaDto> crearReserva(@Valid @RequestBody PeticionCreacionReserva peticion) {
-        return ResponseEntity.ok(reservaService.grabar(peticion));
+    public ResponseEntity<ReservaDto> crearReserva(@Valid @RequestBody PeticionCreacionReserva peticion,
+            @RequestHeader(name = "Idempotency-Key", required = false) String clave) {
+        return ResponseEntity.ok(clave == null ? reservaService.grabar(peticion) : reservaService.grabar(peticion, clave));
     }
 
     @GetMapping("/listar")

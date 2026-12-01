@@ -1,10 +1,13 @@
 import { api, contenido } from "../api/api";
 
-export async function crearReserva(data) {
-  return api("/reservas/crear", {
+export async function crearReserva(data, clave) {
+  const reserva = await api("/reservas/crear", {
     method: "POST",
+    headers: clave ? { "Idempotency-Key": clave } : undefined,
     body: JSON.stringify(data),
   });
+  if (!reserva?.idReserva) throw new Error("No se pudo leer la confirmación. Reintenta con el mismo horario.");
+  return reserva;
 }
 
 export const listarReservasUsuario = async (idUsuario) => {

@@ -9,6 +9,8 @@ public interface ReservaService {
 
     ReservaDto grabar(PeticionCreacionReserva data);
 
+    ReservaDto grabar(PeticionCreacionReserva data, String clave);
+
     ReservaDto actualizar(PeticionActualizacionReserva data);
 
     Page<ReservaDto> listar(Pageable pageable);

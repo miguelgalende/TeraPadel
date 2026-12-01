@@ -11,13 +11,18 @@ import com.TeraPadel.AplicacionReservaPadel.model.Usuario;
 import com.TeraPadel.AplicacionReservaPadel.model.Reserva;
 import com.TeraPadel.AplicacionReservaPadel.model.Club;
 import com.TeraPadel.AplicacionReservaPadel.model.Pista;
+import com.TeraPadel.AplicacionReservaPadel.model.PartidoAbierto;
 import com.TeraPadel.AplicacionReservaPadel.model.LimiteCorreoCuenta;
+import com.TeraPadel.AplicacionReservaPadel.model.IntentoReserva;
+import com.TeraPadel.AplicacionReservaPadel.model.NotificacionCorreo;
 import com.TeraPadel.AplicacionReservaPadel.repository.ClubMongoRepository;
 import com.TeraPadel.AplicacionReservaPadel.repository.PistaMongoRepository;
 import com.TeraPadel.AplicacionReservaPadel.repository.ReservaMongoRepository;
 import com.TeraPadel.AplicacionReservaPadel.repository.UsuarioMongoRepository;
 import com.TeraPadel.AplicacionReservaPadel.security.JwtUtil;
 import com.TeraPadel.AplicacionReservaPadel.service.CorreoReservas;
+import com.TeraPadel.AplicacionReservaPadel.service.ConfirmacionReserva;
+import com.TeraPadel.AplicacionReservaPadel.service.Disponibilidad;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
@@ -32,11 +37,14 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -57,7 +65,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @AutoConfigureMockMvc
 @SpringBootTest(properties = { "app.recuperacion.remitente=soporte@terapadel.test", "spring.mail.host=localhost",
         "app.imagenes.directorio=target/imagenes-test",
-        "app.notificaciones.activas=true", "app.notificaciones.arranque-ms=900000" })
+        "app.notificaciones.activas=true", "app.notificaciones.arranque-ms=900000",
+        "app.reservas.recuperacion-arranque-ms=900000" })
 class MejorasIntegracionTest {
     @Autowired MockMvc mvc;
     @Autowired MongoTemplate mongo;
@@ -69,6 +78,7 @@ class MejorasIntegracionTest {
     @Autowired PasswordEncoder encoder;
     @Autowired JwtUtil jwt;
     @Autowired CorreoReservas notificaciones;
+    @Autowired ConfirmacionReserva confirmacion;
     @MockitoBean JavaMailSender correo;
 
     @Test
@@ -387,6 +397,158 @@ class MejorasIntegracionTest {
     }
 
     @Test
+    void dosJugadoresQueConfirmanLaMismaFranjaSoloCreanUnaReserva() throws Exception {
+        try (var datos = new FranjaPrueba()) {
+            var respuestas = simultaneas(
+                    () -> datos.crear(datos.primero, "10:00", "10:30", null).andReturn(),
+                    () -> datos.crear(datos.segundo, "10:00", "10:30", null).andReturn());
+            assertEquals(List.of(200, 409), respuestas.stream().map(r -> r.getResponse().getStatus()).sorted().toList());
+            var ganadora = respuestas.stream().filter(r -> r.getResponse().getStatus() == 200).findFirst().orElseThrow();
+            var perdedora = respuestas.stream().filter(r -> r.getResponse().getStatus() == 409).findFirst().orElseThrow();
+            String id = json.readTree(ganadora.getResponse().getContentAsByteArray()).get("idReserva").asText();
+            assertTrue(json.readTree(perdedora.getResponse().getContentAsByteArray()).get("message").asText().contains("ya está reservado"));
+            var persistidas = reservas.findByIdPista(datos.pista.getIdPista());
+            assertEquals(1, persistidas.size());
+            assertEquals(id, persistidas.getFirst().getIdReserva());
+            assertEquals(List.of("10:00"), datos.ocupadas());
+        }
+    }
+
+    @Test
+    void editarYCancelarEnParaleloNoDejaBloquesHuerfanos() throws Exception {
+        try (var datos = new FranjaPrueba()) {
+            String id = campo(datos.crear(datos.primero, "10:00", "10:30", null).andExpect(status().isOk()), "idReserva");
+            var respuestas = simultaneas(
+                    () -> datos.editar(datos.primero, id, "10:30", "11:00").andReturn(),
+                    () -> mvc.perform(conToken(delete("/api/reservas/eliminar/" + id), datos.token(datos.primero))).andReturn());
+            int edicion = respuestas.get(0).getResponse().getStatus();
+            int cancelacion = respuestas.get(1).getResponse().getStatus();
+            var reserva = reservas.findById(id).orElseThrow();
+            assertTrue(List.of(200, 400, 409).contains(edicion));
+            if (cancelacion == 204) {
+                assertEquals("CANCELADA", reserva.getEstadoReserva());
+                assertTrue(datos.ocupadas().isEmpty());
+            } else {
+                assertEquals(409, cancelacion);
+                assertEquals(200, edicion);
+                assertEquals("ACTIVA", reserva.getEstadoReserva());
+                assertEquals(List.of("10:30"), datos.ocupadas());
+            }
+            assertEquals(datos.fecha.atTime(10, edicion == 200 ? 30 : 0), reserva.getInicioReserva());
+            assertEquals(1, reservas.findByIdPista(datos.pista.getIdPista()).size());
+        }
+    }
+
+    @Test
+    void unResponsableNoPuedeEditarNiCancelarUnaReservaDeOtroClub() throws Exception {
+        try (var datos = new FranjaPrueba()) {
+            datos.segundo.setRolUsuario("CLUB_MANAGER");
+            datos.segundo.setClubesGestionados(List.of("otro-club"));
+            usuarios.save(datos.segundo);
+            String id = campo(datos.crear(datos.primero, "10:00", "10:30", null).andExpect(status().isOk()), "idReserva");
+
+            datos.editar(datos.segundo, id, "10:30", "11:00").andExpect(status().isForbidden());
+            mvc.perform(conToken(delete("/api/reservas/eliminar/" + id), datos.token(datos.segundo)))
+                    .andExpect(status().isForbidden());
+
+            var persistida = reservas.findById(id).orElseThrow();
+            assertEquals(datos.primero.getIdUsuario(), persistida.getIdUsuario());
+            assertEquals("ACTIVA", persistida.getEstadoReserva());
+            assertEquals(datos.fecha.atTime(10, 0), persistida.getInicioReserva());
+            assertEquals(datos.fecha.atTime(10, 30), persistida.getFinReserva());
+            assertEquals(List.of("10:00"), datos.ocupadas());
+        }
+    }
+
+    @Test
+    void repetirUnaConfirmacionDevuelveLaReservaOriginalInclusoCancelada() throws Exception {
+        try (var datos = new FranjaPrueba()) {
+            String clave = UUID.randomUUID().toString();
+            String id = campo(datos.crear(datos.primero, "10:00", "10:30", clave).andExpect(status().isOk()), "idReserva");
+            datos.crear(datos.primero, "10:00", "10:30", clave).andExpect(status().isOk()).andExpect(jsonPath("$.idReserva").value(id));
+            datos.crear(datos.primero, "10:30", "11:00", clave).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value("La Idempotency-Key ya se utilizó con otros datos de reserva"));
+            assertEquals(List.of("10:00"), datos.ocupadas());
+            mvc.perform(conToken(delete("/api/reservas/eliminar/" + id), datos.token(datos.primero)))
+                    .andExpect(status().isNoContent());
+            datos.crear(datos.primero, "10:00", "10:30", clave).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.idReserva").value(id)).andExpect(jsonPath("$.estadoReserva").value("CANCELADA"));
+            assertTrue(datos.ocupadas().isEmpty());
+            assertEquals(1, datos.confirmaciones(id));
+            assertEquals(1, reservas.findByIdPista(datos.pista.getIdPista()).size());
+        }
+    }
+
+    @Test
+    void dosConfirmacionesConLaMismaClaveDevuelvenElMismoId() throws Exception {
+        try (var datos = new FranjaPrueba()) {
+            String clave = UUID.randomUUID().toString();
+            var respuestas = simultaneas(
+                    () -> datos.crear(datos.primero, "10:00", "10:30", clave).andExpect(status().isOk()).andReturn(),
+                    () -> datos.crear(datos.primero, "10:00", "10:30", clave).andExpect(status().isOk()).andReturn());
+            var persistidas = reservas.findByIdPista(datos.pista.getIdPista());
+            assertEquals(1, persistidas.size());
+            String id = persistidas.getFirst().getIdReserva();
+            for (var respuesta : respuestas) {
+                assertEquals(id, json.readTree(respuesta.getResponse().getContentAsByteArray()).get("idReserva").asText());
+            }
+            assertEquals(1, datos.confirmaciones(id));
+            assertEquals(List.of("10:00"), datos.ocupadas());
+        }
+    }
+
+    @Test
+    void usuariosDistintosPuedenUsarLaMismaClave() throws Exception {
+        try (var datos = new FranjaPrueba()) {
+            String clave = UUID.randomUUID().toString();
+            String primero = campo(datos.crear(datos.primero, "10:00", "10:30", clave).andExpect(status().isOk()), "idReserva");
+            String segundo = campo(datos.crear(datos.segundo, "10:30", "11:00", clave).andExpect(status().isOk()), "idReserva");
+            assertNotEquals(primero, segundo);
+            assertEquals(datos.primero.getIdUsuario(), reservas.findById(primero).orElseThrow().getIdUsuario());
+            assertEquals(datos.segundo.getIdUsuario(), reservas.findById(segundo).orElseThrow().getIdUsuario());
+            assertEquals(List.of("10:00", "10:30"), datos.ocupadas());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void elRecuperadorCompletaUnIntentoInterrumpidoDespuesDeOcuparLaFranja(boolean reservaYaGuardada) {
+        try (var datos = new FranjaPrueba()) {
+            String idReserva = UUID.randomUUID().toString();
+            var solicitud = new IntentoReserva.Solicitud(datos.pista.getIdPista(), datos.primero.getIdUsuario(),
+                    datos.fecha.atTime(10, 0), datos.fecha.atTime(10, 30), "ACTIVA");
+            var intento = mongo.insert(new IntentoReserva(UUID.randomUUID().toString(), idReserva, datos.primero.getIdUsuario(),
+                    solicitud, IntentoReserva.Resultado.PENDIENTE, Instant.now(), null));
+            mongo.updateFirst(Query.query(Criteria.where("_id").is(datos.pista.getIdPista())),
+                    Update.update("confirmacionesReserva." + idReserva, true)
+                            .addToSet("ocupadasPorDia." + datos.fecha, "10:00"), Pista.class);
+            if (reservaYaGuardada) {
+                var reserva = new Reserva();
+                reserva.setIdReserva(idReserva);
+                reserva.setIdUsuario(datos.primero.getIdUsuario());
+                reserva.setIdPista(solicitud.pista());
+                reserva.setInicioReserva(solicitud.inicio());
+                reserva.setFinReserva(solicitud.fin());
+                reserva.setEstadoReserva("ACTIVA");
+                mongo.insert(reserva);
+            }
+
+            confirmacion.recuperarPendientes();
+            confirmacion.recuperarPendientes();
+
+            var guardado = mongo.findById(intento.id(), IntentoReserva.class);
+            assertNotNull(guardado);
+            assertEquals(IntentoReserva.Resultado.CONFIRMADA, guardado.resultado());
+            assertTrue(guardado.expira().isAfter(Instant.now().plusSeconds(6 * 86400)));
+            assertEquals(1, reservas.findByIdPista(datos.pista.getIdPista()).size());
+            assertEquals(idReserva, reservas.findByIdPista(datos.pista.getIdPista()).getFirst().getIdReserva());
+            assertEquals(List.of("10:00"), datos.ocupadas());
+            assertEquals(1, datos.confirmaciones(idReserva));
+            assertFalse(pistas.findById(datos.pista.getIdPista()).orElseThrow().getConfirmacionesReserva().containsKey(idReserva));
+        }
+    }
+
+    @Test
     void elPartidoAbiertoProtegeLasSolicitudesYLaUltimaPlaza() throws Exception {
         var organizador = usuarioDePrueba();
         var ana = usuarioDePrueba();
@@ -432,25 +594,19 @@ class MejorasIntegracionTest {
             String primera = partido + "/solicitudes/" + solicitudes.get(0).get("id").asText();
             String segunda = partido + "/solicitudes/" + solicitudes.get(1).get("id").asText();
             enviar(conToken(put(primera), tokenAlex), Map.of("aceptar", true)).andExpect(status().isNotFound());
-            try (var ejecutor = Executors.newVirtualThreadPerTaskExecutor()) {
-                var salida = new CountDownLatch(1);
-                var una = ejecutor.submit(() -> {
-                    salida.await();
-                    return enviar(conToken(put(primera), token), Map.of("aceptar", true)).andReturn().getResponse().getStatus();
-                });
-                var otra = ejecutor.submit(() -> {
-                    salida.await();
-                    return enviar(conToken(put(segunda), token), Map.of("aceptar", true)).andReturn().getResponse().getStatus();
-                });
-                salida.countDown();
-                var estados = List.of(una.get(10, TimeUnit.SECONDS), otra.get(10, TimeUnit.SECONDS));
-                assertTrue(estados.containsAll(List.of(200, 409)), estados.toString());
-                String aceptado = estados.getFirst() == 200 ? tokenAna : tokenAlex;
-                mvc.perform(conToken(get(base + "/mis-solicitudes"), aceptado)).andExpect(status().isOk())
-                        .andExpect(jsonPath("$.partidos[0].miSolicitud").value("ACEPTADA"));
-                mvc.perform(conToken(get(base), tokenAna)).andExpect(status().isOk()).andExpect(jsonPath("$.partidos").isEmpty());
-                mvc.perform(conToken(delete(partido + "/solicitud"), aceptado)).andExpect(status().isNoContent());
-            }
+            var estados = simultaneas(
+                    () -> enviar(conToken(put(primera), token), Map.of("aceptar", true)).andReturn().getResponse().getStatus(),
+                    () -> enviar(conToken(put(segunda), token), Map.of("aceptar", true)).andReturn().getResponse().getStatus());
+            assertTrue(estados.containsAll(List.of(200, 409)), estados.toString());
+            var persistido = reservas.findById(id).orElseThrow().getPartidoAbierto();
+            assertEquals(1, persistido.solicitudes().stream()
+                    .filter(solicitud -> solicitud.estado() == PartidoAbierto.Estado.ACEPTADA).count());
+            assertEquals(0, persistido.libres());
+            String aceptado = estados.getFirst() == 200 ? tokenAna : tokenAlex;
+            mvc.perform(conToken(get(base + "/mis-solicitudes"), aceptado)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.partidos[0].miSolicitud").value("ACEPTADA"));
+            mvc.perform(conToken(get(base), tokenAna)).andExpect(status().isOk()).andExpect(jsonPath("$.partidos").isEmpty());
+            mvc.perform(conToken(delete(partido + "/solicitud"), aceptado)).andExpect(status().isNoContent());
             mvc.perform(conToken(get(base), tokenAna)).andExpect(status().isOk()).andExpect(jsonPath("$.partidos[0].plazasLibres").value(1));
             enviar(conToken(put(partido + "/gestion"), token), Map.of("publicado", false, "plazas", 1, "nivel", "INTERMEDIO"))
                     .andExpect(status().isOk());
@@ -477,6 +633,69 @@ class MejorasIntegracionTest {
             pistas.delete(pista);
             clubes.delete(club);
             usuarios.deleteAll(List.of(organizador, ana, alex));
+        }
+    }
+
+    private static <T> List<T> simultaneas(Callable<T> primera, Callable<T> segunda) throws Exception {
+        var inicio = new CyclicBarrier(2);
+        try (var ejecutor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var una = ejecutor.submit(() -> { inicio.await(10, TimeUnit.SECONDS); return primera.call(); });
+            var otra = ejecutor.submit(() -> { inicio.await(10, TimeUnit.SECONDS); return segunda.call(); });
+            return List.of(una.get(20, TimeUnit.SECONDS), otra.get(20, TimeUnit.SECONDS));
+        }
+    }
+
+    private final class FranjaPrueba implements AutoCloseable {
+        final Usuario primero = usuarioDePrueba();
+        final Usuario segundo = usuarioDePrueba();
+        final Pista pista = new Pista();
+        final LocalDate fecha = Disponibilidad.ahora().toLocalDate().plusDays(2);
+
+        FranjaPrueba() {
+            pista.setNombrePista("Pista de concurrencia");
+            pista.setIdClub("club-" + UUID.randomUUID());
+            pista.setHorario(List.of("10:00", "10:30"));
+            pistas.save(pista);
+        }
+
+        String token(Usuario usuario) {
+            return jwt.generarToken(usuario.getEmailUsuario(), usuario.getVersionCredencial());
+        }
+
+        private Map<String, String> cuerpo(Usuario usuario, String inicio, String fin) {
+            return Map.of("idPista", pista.getIdPista(), "idUsuario", usuario.getIdUsuario(),
+                    "inicioReserva", fecha + "T" + inicio + ":00", "finReserva", fecha + "T" + fin + ":00");
+        }
+
+        ResultActions crear(Usuario usuario, String inicio, String fin, String clave) throws Exception {
+            var solicitud = conToken(post("/api/reservas/crear"), token(usuario));
+            if (clave != null) solicitud.header("Idempotency-Key", clave);
+            return enviar(solicitud, cuerpo(usuario, inicio, fin));
+        }
+
+        ResultActions editar(Usuario usuario, String id, String inicio, String fin) throws Exception {
+            var cambios = new java.util.HashMap<>(cuerpo(usuario, inicio, fin));
+            cambios.put("idReserva", id);
+            return enviar(conToken(put("/api/reservas/actualizar"), token(usuario)), cambios);
+        }
+
+        List<String> ocupadas() {
+            var ocupacion = pistas.findById(pista.getIdPista()).orElseThrow().getOcupadasPorDia();
+            return ocupacion == null ? List.of() : ocupacion.getOrDefault(fecha.toString(), List.of()).stream().sorted().toList();
+        }
+
+        long confirmaciones(String id) {
+            return mongo.count(Query.query(Criteria.where("referencia").is(id).and("tipo").is("CONFIRMACION")), NotificacionCorreo.class);
+        }
+
+        @Override
+        public void close() {
+            String id = pista.getIdPista();
+            mongo.remove(Query.query(Criteria.where("solicitud.pista").is(id)), IntentoReserva.class);
+            mongo.remove(Query.query(Criteria.where("pista").is(id)), NotificacionCorreo.class);
+            reservas.deleteAll(reservas.findByIdPista(id));
+            pistas.delete(pista);
+            usuarios.deleteAll(List.of(primero, segundo));
         }
     }
 

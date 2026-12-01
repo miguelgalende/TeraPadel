@@ -9,6 +9,7 @@ import java.time.ZoneId;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -40,6 +41,14 @@ public class CorreoReservas {
     }
 
     public static void reserva(MongoTemplate mongo, Reserva reserva) {
+        try {
+            reservaRecuperable(mongo, reserva);
+        } catch (RuntimeException fallo) {
+            LoggerFactory.getLogger(CorreoReservas.class).error("No se pudo guardar una notificación de reserva", fallo);
+        }
+    }
+
+    static void reservaRecuperable(MongoTemplate mongo, Reserva reserva) {
         if (reserva == null || reserva.getIdReserva() == null || reserva.getInicioReserva() == null) return;
         var ahora = Instant.now();
         var recordatorio = reserva.getInicioReserva().atZone(ZONA).toInstant().minus(Duration.ofDays(1));
@@ -53,7 +62,11 @@ public class CorreoReservas {
     }
 
     public static void espera(MongoTemplate mongo, AvisoDisponibilidad aviso) {
-        encolar(mongo, "FRANJA_LIBRE", aviso.id(), aviso.idPista(), aviso.inicio(), Instant.now());
+        try {
+            encolar(mongo, "FRANJA_LIBRE", aviso.id(), aviso.idPista(), aviso.inicio(), Instant.now());
+        } catch (RuntimeException fallo) {
+            LoggerFactory.getLogger(CorreoReservas.class).error("No se pudo guardar un aviso de lista de espera", fallo);
+        }
     }
 
     private static void encolar(MongoTemplate mongo, String tipo, String referencia, String pista, java.time.LocalDateTime inicio, Instant fecha) {
@@ -62,8 +75,8 @@ public class CorreoReservas {
             mongo.upsert(Query.query(Criteria.where("_id").is(id)), new Update()
                     .setOnInsert("tipo", tipo).setOnInsert("referencia", referencia).setOnInsert("pista", pista)
                     .setOnInsert("inicio", inicio).setOnInsert("enviarEn", fecha).setOnInsert("intentos", 0), NotificacionCorreo.class);
-        } catch (RuntimeException fallo) {
-            LoggerFactory.getLogger(CorreoReservas.class).error("No se pudo guardar una notificación de reserva", fallo);
+        } catch (DuplicateKeyException yaEncolada) {
+            // Otra confirmación del mismo intento ya creó esta tarea.
         }
     }
 

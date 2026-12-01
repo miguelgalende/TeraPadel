@@ -32,20 +32,32 @@ public class ReservaServiceImpl implements ReservaService {
         private final ReservaMongoRepository reservaMongoRepository;
         private final PistaMongoRepository pistaMongoRepository;
         private final MongoTemplate mongoTemplate;
+        private final ConfirmacionReserva confirmacion;
 
         public ReservaServiceImpl(
                         UsuarioMongoRepository usuarioMongoRepository,
                         ReservaMongoRepository reservaMongoRepository,
                         PistaMongoRepository pistaMongoRepository,
-                        MongoTemplate mongoTemplate) {
+                        MongoTemplate mongoTemplate,
+                        ConfirmacionReserva confirmacion) {
                 this.usuarioMongoRepository = usuarioMongoRepository;
                 this.reservaMongoRepository = reservaMongoRepository;
                 this.pistaMongoRepository = pistaMongoRepository;
                 this.mongoTemplate = mongoTemplate;
+                this.confirmacion = confirmacion;
         }
 
         @Override
-        public synchronized ReservaDto grabar(final PeticionCreacionReserva data) {
+        public ReservaDto grabar(PeticionCreacionReserva data, String clave) {
+                var actual = obtenerUsuarioAutenticado();
+                validarRangoHorario(data.getInicioReserva(), data.getFinReserva());
+                var solicitud = new IntentoReserva.Solicitud(data.getIdPista(), data.getIdUsuario(),
+                                data.getInicioReserva(), data.getFinReserva(), estadoActivo(data.getEstadoReserva()));
+                return convert(confirmacion.confirmar(actual.getIdUsuario(), clave, solicitud));
+        }
+
+        @Override
+        public ReservaDto grabar(final PeticionCreacionReserva data) {
 
                 Usuario actual = obtenerUsuarioAutenticado();
 
@@ -72,18 +84,19 @@ public class ReservaServiceImpl implements ReservaService {
                 reserva.setFinReserva(finDT);
                 reserva.setEstadoReserva(estado);
 
+                Reserva guardada;
                 try {
-                        Reserva guardada = reservaMongoRepository.save(reserva);
-                        CorreoReservas.reserva(mongoTemplate, guardada);
-                        return convert(guardada);
+                        guardada = reservaMongoRepository.save(reserva);
                 } catch (RuntimeException ex) {
                         liberarBloques(data.getIdPista(), fecha, bloques);
                         throw ex;
                 }
+                CorreoReservas.reserva(mongoTemplate, guardada);
+                return convert(guardada);
         }
 
         @Override
-        public synchronized ReservaDto actualizar(PeticionActualizacionReserva data) {
+        public ReservaDto actualizar(PeticionActualizacionReserva data) {
 
                 Usuario actual = obtenerUsuarioAutenticado();
 
@@ -128,18 +141,13 @@ public class ReservaServiceImpl implements ReservaService {
 
                 Reserva actualizada;
                 try {
-                        var vigente = Criteria.where("_id").is(reserva.getIdReserva())
-                                        .and("estadoReserva").is(reserva.getEstadoReserva())
-                                        .and("idPista").is(idPistaAntigua)
-                                        .and("inicioReserva").is(reserva.getInicioReserva())
-                                        .and("finReserva").is(reserva.getFinReserva());
                         var cambio = Update.update("idPista", idPistaNueva).set("inicioReserva", nuevoInicio)
                                         .set("finReserva", nuevoFin).set("estadoReserva", nuevoEstado);
                         if (!idPistaAntigua.equals(idPistaNueva) || !reserva.getInicioReserva().equals(nuevoInicio)
                                         || !reserva.getFinReserva().equals(nuevoFin)) {
                                 cambio.unset("partidoAbierto");
                         }
-                        actualizada = mongoTemplate.findAndModify(Query.query(vigente), cambio,
+                        actualizada = mongoTemplate.findAndModify(reservaVigente(reserva), cambio,
                                         FindAndModifyOptions.options().returnNew(true), Reserva.class);
                         if (actualizada == null) {
                                 throw new ReservaConflictoException("La reserva cambió. Vuelve a cargarla.");
@@ -170,7 +178,7 @@ public class ReservaServiceImpl implements ReservaService {
         }
 
         @Override
-        public synchronized void eliminar(String id) {
+        public void eliminar(String id) {
                 Usuario actual = obtenerUsuarioAutenticado();
 
                 Reserva reserva = reservaMongoRepository.findById(id)
@@ -186,9 +194,7 @@ public class ReservaServiceImpl implements ReservaService {
                         if (reserva.getFinReserva().isBefore(Disponibilidad.ahora())) {
                                 throw new IllegalStateException("No se pueden cancelar reservas pasadas");
                         }
-                        Query activa = Query.query(Criteria.where("_id").is(id)
-                                        .and("estadoReserva").is(reserva.getEstadoReserva()));
-                        if (mongoTemplate.updateFirst(activa, Update.update("estadoReserva", CANCELANDO), Reserva.class)
+                        if (mongoTemplate.updateFirst(reservaVigente(reserva), Update.update("estadoReserva", CANCELANDO), Reserva.class)
                                         .getModifiedCount() == 0) {
                                 throw new ReservaConflictoException("La reserva cambió. Actualízala y vuelve a intentarlo");
                         }
@@ -237,7 +243,7 @@ public class ReservaServiceImpl implements ReservaService {
                         return false;
                 }
                 return reclamarBloques(Criteria.where("_id").is(pista.getIdPista())
-                                .and("horarioSemanal").is(semanal).and("bloqueosPorDia").is(bloqueos),
+                                .and("horario").is(pista.getHorario()).and("horarioSemanal").is(semanal).and("bloqueosPorDia").is(bloqueos),
                         fecha, bloques);
         }
 
@@ -271,6 +277,14 @@ public class ReservaServiceImpl implements ReservaService {
                 if (!esPropietario && !esAdmin) {
                         throw new AccessDeniedException("No puedes gestionar reservas de otro usuario");
                 }
+        }
+
+        private Query reservaVigente(Reserva reserva) {
+                return Query.query(Criteria.where("_id").is(reserva.getIdReserva())
+                                .and("estadoReserva").is(reserva.getEstadoReserva())
+                                .and("idPista").is(reserva.getIdPista())
+                                .and("inicioReserva").is(reserva.getInicioReserva())
+                                .and("finReserva").is(reserva.getFinReserva()));
         }
 
         private void validarRangoHorario(LocalDateTime inicio, LocalDateTime fin) {

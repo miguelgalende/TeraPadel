@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
@@ -119,6 +119,8 @@ function ReservaPista({ pista, setPista, cambio, sugerencia }) {
   const [intentoClub, setIntentoClub] = useState(0);
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState(null);
+  const intento = useRef(null);
+  const enCurso = useRef(false);
   const idClub = pista.idClub;
   const horario = horarioParaDia(pista, fecha);
   const mismoDia = cambio?.idPista === pista.idPista && cambio.inicioReserva?.slice(0, 10) === fecha;
@@ -149,6 +151,7 @@ function ReservaPista({ pista, setPista, cambio, sugerencia }) {
   function seleccionar(hora) {
     setAviso(null);
     if (seleccion.includes(hora)) {
+      intento.current = null;
       setSeleccion([]);
       return;
     }
@@ -165,47 +168,65 @@ function ReservaPista({ pista, setPista, cambio, sugerencia }) {
       return;
     }
 
+    intento.current = null;
     setSeleccion([...seleccion, hora].sort((a, b) => horario.indexOf(a) - horario.indexOf(b)));
   }
 
   async function confirmar() {
-    if (guardando || cambioCompleto || !inicio) return;
+    if (enCurso.current || cambioCompleto || !inicio) return;
     const usuario = getUser();
     if (!usuario) {
       setAviso({ tone: "warning", message: "Inicia sesión desde el menú para confirmar la reserva." });
       return;
     }
-    if (seleccion.some(horaPasada)) {
+    const datos = {
+      idPista: pista.idPista,
+      idUsuario: usuario.idUsuario,
+      inicioReserva: inicio,
+      finReserva: fin,
+      estadoReserva: "ACTIVA",
+    };
+    const firma = JSON.stringify(datos);
+    const reintento = !cambio && intento.current?.firma === firma;
+    if (!reintento && seleccion.some(horaPasada)) {
       setSeleccion([]);
       setAviso({ tone: "warning", message: "La hora seleccionada ya ha pasado. Elige otro horario." });
       return;
     }
 
+    enCurso.current = true;
     setGuardando(true);
     setAviso(null);
     try {
-      const datos = {
-        idPista: pista.idPista,
-        idUsuario: usuario.idUsuario,
-        inicioReserva: inicio,
-        finReserva: fin,
-        estadoReserva: "ACTIVA",
-      };
+      if (!cambio && !reintento) {
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        intento.current = { firma, clave: Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("") };
+      }
       const resultado = cambio
         ? await actualizarReserva({ ...datos, idReserva: cambio.idReserva, estadoReserva: null })
-        : await crearReserva(datos);
-      setGuardada({ ...datos, ...resultado });
-      setPista((actual) => ({
-        ...actual,
-        ocupadasPorDia: {
-          ...actual.ocupadasPorDia,
-          [fecha]: [...new Set([...ocupadas, ...seleccion])],
-        },
-      }));
+        : await crearReserva(datos, intento.current.clave);
+      intento.current = null;
       setSeleccion([]);
+      if (["CANCELADA", "CANCELANDO"].includes(resultado?.estadoReserva)) {
+        setGuardada(null);
+        setAviso({ tone: "warning", message: "La reserva original está cancelada o en proceso de cancelación." });
+        return;
+      }
+      setGuardada({ ...datos, ...resultado });
+      if (!resultado?.inicioReserva || (resultado.inicioReserva === inicio && resultado.finReserva === fin
+          && resultado.idPista === pista.idPista)) {
+        setPista((actual) => ({
+          ...actual,
+          ocupadasPorDia: {
+            ...actual.ocupadasPorDia,
+            [fecha]: [...new Set([...ocupadas, ...seleccion])],
+          },
+        }));
+      }
       setAviso({ tone: "success", message: cambio ? "Reserva modificada. Puedes consultarla en Mis reservas." : "Reserva confirmada. Puedes consultarla en Mis reservas." });
     } catch (error) {
       if (error.status === 409) {
+        intento.current = null;
         try {
           const actualizada = await getPista(pista.idPista);
           if (actualizada) setPista(actualizada);
@@ -219,6 +240,7 @@ function ReservaPista({ pista, setPista, cambio, sugerencia }) {
         setAviso({ tone: "error", message: error.message || "No se pudo crear la reserva." });
       }
     } finally {
+      enCurso.current = false;
       setGuardando(false);
     }
   }
@@ -248,6 +270,7 @@ function ReservaPista({ pista, setPista, cambio, sugerencia }) {
               value={fecha}
               disabled={guardando || cambioCompleto}
               onChange={(evento) => {
+                intento.current = null;
                 setFecha(evento.target.value);
                 setSeleccion([]);
                 setGuardada(null);
@@ -285,6 +308,7 @@ function ReservaPista({ pista, setPista, cambio, sugerencia }) {
               {guardando ? "Confirmando…" : cambio ? "Confirmar cambio" : "Confirmar reserva"}
             </Button>
             {inicio && <Button variant="ghost" className="mt-2 w-full" disabled={guardando} onClick={() => {
+              intento.current = null;
               setSeleccion([]);
               setAviso(null);
             }}>Limpiar selección</Button>}
