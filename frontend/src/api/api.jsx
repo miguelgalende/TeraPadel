@@ -1,7 +1,7 @@
 export const API_URL = "/api";
 
-export const api = async (endpoint, options = {}) => {
-  const token = localStorage.getItem("token");
+export const api = async (endpoint, { sinSesion = false, ...options } = {}) => {
+  const token = sinSesion ? null : localStorage.getItem("token");
 
   const config = {
     headers: {
@@ -23,14 +23,17 @@ export const api = async (endpoint, options = {}) => {
 
     const raw = await response.text();
     let message = raw;
+    let detalles;
     try {
       const parsed = JSON.parse(raw);
       message = parsed.message || parsed.error || raw;
+      if (parsed.detalles && typeof parsed.detalles === "object") detalles = parsed.detalles;
     } catch {
       // La respuesta no era JSON, se usa el texto tal cual.
     }
     const error = new Error(message || "Error en la API");
     error.status = response.status;
+    if (detalles) error.detalles = detalles;
     throw error;
   }
 

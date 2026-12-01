@@ -10,9 +10,6 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.security.SecureRandom;
-import java.util.Base64;
-
 @Configuration
 public class AdminInitializer implements CommandLineRunner {
 
@@ -38,31 +35,17 @@ public class AdminInitializer implements CommandLineRunner {
             return;
         }
 
-        String password = adminPassword;
-        boolean generada = false;
-        if (password == null || password.isBlank()) {
-            password = generarContraseña();
-            generada = true;
+        if (adminPassword == null || adminPassword.isBlank()) {
+            throw new IllegalStateException("Configura ADMIN_PASSWORD para crear el administrador inicial");
         }
 
         Usuario admin = new Usuario();
         admin.setNombreUsuario("Admin");
         admin.setEmailUsuario(adminEmail);
-        admin.setContraseñaUsuario(passwordEncoder.encode(password));
+        admin.setContraseñaUsuario(passwordEncoder.encode(adminPassword));
         admin.setRolUsuario("ADMIN");
+        admin.setCorreoVerificado(true);
         usuarioRepo.save(admin);
-
-        if (generada) {
-            log.warn("Administrador creado: {} con contraseña generada: {} (solo se muestra esta vez)",
-                    adminEmail, password);
-        } else {
-            log.info("Administrador creado: {}", adminEmail);
-        }
-    }
-
-    private String generarContraseña() {
-        byte[] bytes = new byte[18];
-        new SecureRandom().nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        log.info("Administrador inicial creado");
     }
 }

@@ -17,12 +17,6 @@ export default function useAuth() {
     return data;
   };
 
-  const register = async (registerData) => {
-    const data = await authService.register(registerData);
-    setUser(data.usuario);
-    return data;
-  };
-
   const logout = () => {
     authService.logout();
     setUser(null);
@@ -33,7 +27,7 @@ export default function useAuth() {
   return {
     user,
     login,
-    register,
+    register: authService.register,
     logout,
     isAuthenticated,
   };

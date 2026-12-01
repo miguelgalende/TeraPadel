@@ -36,6 +36,7 @@ public class UserDetailsServiceImpl implements UserDetailsService {
 
     private Usuario obtener(String username) {
         return repo.findByEmailUsuario(username)
+                .filter(usuario -> !usuario.correoPendiente())
                 .orElseThrow(() -> new UsernameNotFoundException("Usuario no encontrado"));
     }
 

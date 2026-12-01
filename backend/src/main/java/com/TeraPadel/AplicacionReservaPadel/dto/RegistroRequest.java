@@ -1,5 +1,6 @@
 package com.TeraPadel.AplicacionReservaPadel.dto;
 
+import com.TeraPadel.AplicacionReservaPadel.service.PoliticaContrasena;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -21,9 +22,10 @@ public class RegistroRequest {
 
     @NotBlank(message = "El email es obligatorio")
     @Email(message = "El email no es válido")
+    @Size(max = 254, message = "El email no puede superar 254 caracteres")
     private String emailUsuario;
 
     @NotBlank(message = "La contraseña es obligatoria")
-    @Size(min = 8, message = "La contraseña debe tener al menos 8 caracteres")
+    @Size(min = PoliticaContrasena.MINIMO, message = "La contraseña debe tener al menos 8 caracteres")
     private String contraseñaUsuario;
 }

@@ -1,7 +1,10 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import LoginModal from "../../components/auth/LoginModal";
 import { FotoPortada } from "../../components/ui/FotoPortada";
 
-export default function LoginPage() {
+export default function LoginPage({ acceso = false }) {
+  const { state } = useLocation();
+  const navigate = useNavigate();
   return (
     <div className="bg-marca pt-16 text-white">
       <section className="mx-auto grid max-w-7xl items-center gap-8 px-4 pb-12 pt-8 sm:px-6 md:min-h-[65vh] md:grid-cols-2 lg:px-8">
@@ -14,6 +17,8 @@ export default function LoginPage() {
         </div>
         <FotoPortada className="aspect-[4/3] h-auto w-full rounded-panel object-cover sm:aspect-video" />
       </section>
+      {acceso && <LoginModal aviso={state?.contrasenaActualizada ? "Contraseña actualizada. Ya puedes iniciar sesión." : undefined}
+        onClose={() => navigate("/", { replace: true })} navigate={navigate} />}
     </div>
   );
 }

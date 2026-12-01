@@ -48,6 +48,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/usuarios/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/usuarios/registro").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/usuarios/recuperar", "/api/usuarios/restablecer").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/usuarios/verificar-correo", "/api/usuarios/reenviar-verificacion").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/imagenes/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/partidos/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/partidos-abiertos").permitAll()

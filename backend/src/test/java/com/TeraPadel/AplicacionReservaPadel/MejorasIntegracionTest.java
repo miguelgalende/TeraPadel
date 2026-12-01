@@ -11,6 +11,7 @@ import com.TeraPadel.AplicacionReservaPadel.model.Usuario;
 import com.TeraPadel.AplicacionReservaPadel.model.Reserva;
 import com.TeraPadel.AplicacionReservaPadel.model.Club;
 import com.TeraPadel.AplicacionReservaPadel.model.Pista;
+import com.TeraPadel.AplicacionReservaPadel.model.LimiteCorreoCuenta;
 import com.TeraPadel.AplicacionReservaPadel.repository.ClubMongoRepository;
 import com.TeraPadel.AplicacionReservaPadel.repository.PistaMongoRepository;
 import com.TeraPadel.AplicacionReservaPadel.repository.ReservaMongoRepository;
@@ -23,6 +24,11 @@ import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -35,6 +41,10 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mock.web.MockMultipartFile;
@@ -45,10 +55,12 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @AutoConfigureMockMvc
-@SpringBootTest(properties = { "app.recuperacion.remitente=soporte@terapadel.test", "app.imagenes.directorio=target/imagenes-test",
+@SpringBootTest(properties = { "app.recuperacion.remitente=soporte@terapadel.test", "spring.mail.host=localhost",
+        "app.imagenes.directorio=target/imagenes-test",
         "app.notificaciones.activas=true", "app.notificaciones.arranque-ms=900000" })
 class MejorasIntegracionTest {
     @Autowired MockMvc mvc;
+    @Autowired MongoTemplate mongo;
     @Autowired ObjectMapper json;
     @Autowired UsuarioMongoRepository usuarios;
     @Autowired ClubMongoRepository clubes;
@@ -63,23 +75,118 @@ class MejorasIntegracionTest {
     void elEnlaceActualizaLaClaveUnaVezEInvalidaLaSesionAnterior() throws Exception {
         Usuario usuario = usuarioDePrueba();
         try {
-            String anterior = jwt.generarToken(usuario.getEmailUsuario(), null);
+            String anterior = campo(login(usuario.getEmailUsuario(), "clave-anterior").andExpect(status().isOk()), "token");
+            mvc.perform(conToken(get("/api/reservas/usuario/" + usuario.getIdUsuario()), anterior)).andExpect(status().isOk());
+            String desconocida = enviar(post("/api/usuarios/recuperar"), Map.of("emailUsuario", UUID.randomUUID() + "@terapadel.test"))
+                    .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
             enviar(post("/api/usuarios/recuperar"), Map.of("emailUsuario", usuario.getEmailUsuario()))
-                    .andExpect(status().isAccepted());
+                    .andExpect(status().isAccepted()).andExpect(content().json(desconocida))
+                    .andExpect(jsonPath("$.message").value("Si hay una cuenta asociada a ese correo, recibirás un enlace."));
 
-            var mensaje = ArgumentCaptor.forClass(SimpleMailMessage.class);
-            verify(correo, timeout(5000)).send(mensaje.capture());
-            String token = mensaje.getValue().getText().split("#token=")[1].substring(0, 43);
+            String token = tokenCorreo(1, usuario.getEmailUsuario(), "/restablecer-contrasena");
             var cambio = Map.of("token", token, "contraseñaUsuario", "nueva-clave-segura");
+            assertEquals(huella(token), usuarios.findById(usuario.getIdUsuario()).orElseThrow().getRecuperacionHash());
+            enviar(post("/api/usuarios/verificar-correo"), Map.of("token", token)).andExpect(status().isBadRequest());
             enviar(post("/api/usuarios/restablecer"), cambio).andExpect(status().isNoContent());
             enviar(post("/api/usuarios/restablecer"), cambio).andExpect(status().isBadRequest());
             assertTrue(encoder.matches("nueva-clave-segura", usuarios.findById(usuario.getIdUsuario()).orElseThrow().getContraseñaUsuario()));
 
             mvc.perform(get("/api/reservas/usuario/" + usuario.getIdUsuario()).header("Authorization", "Bearer " + anterior))
                     .andExpect(status().isUnauthorized());
+            login(usuario.getEmailUsuario(), "clave-anterior").andExpect(status().isUnauthorized());
+            String nuevo = campo(login(usuario.getEmailUsuario(), "nueva-clave-segura").andExpect(status().isOk()), "token");
+            mvc.perform(conToken(get("/api/reservas/usuario/" + usuario.getIdUsuario()), nuevo)).andExpect(status().isOk());
         } finally {
             usuarios.deleteById(usuario.getIdUsuario());
         }
+    }
+
+    @Test
+    void elRegistroExigeVerificarYLaRecuperacionMantieneLaCuentaPendiente() throws Exception {
+        String email = UUID.randomUUID() + "@terapadel.test";
+        String clave = "clave-inicial-segura";
+        try {
+            enviar(post("/api/usuarios/registro"), Map.of("nombreUsuario", "Ana", "emailUsuario", email,
+                    "contraseñaUsuario", clave, "rolUsuario", "ADMIN"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.rolUsuario").value("USER"))
+                    .andExpect(jsonPath("$.token").doesNotExist()).andExpect(jsonPath("$.verificacionHash").doesNotExist());
+            var usuario = usuarios.findByEmailUsuario(email).orElseThrow();
+            assertTrue(usuario.correoPendiente());
+            login(email, "clave-incorrecta").andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.message").value("Email o contraseña incorrectos"));
+            login(email, clave).andExpect(status().isForbidden()).andExpect(jsonPath("$.token").doesNotExist())
+                    .andExpect(jsonPath("$.message").value("Revisa tu correo para activar tu cuenta."));
+            mvc.perform(conToken(get("/api/reservas/usuario/" + usuario.getIdUsuario()), jwt.generarToken(email, null)))
+                    .andExpect(status().isUnauthorized());
+
+            String verificacion = tokenCorreo(1, email, "/verificar-correo");
+            assertEquals(huella(verificacion), usuarios.findByEmailUsuario(email).orElseThrow().getVerificacionHash());
+            enviar(post("/api/usuarios/restablecer"), Map.of("token", verificacion, "contraseñaUsuario", "clave-fallida"))
+                    .andExpect(status().isBadRequest());
+            enviar(post("/api/usuarios/recuperar"), Map.of("emailUsuario", email)).andExpect(status().isAccepted());
+            String recuperacion = tokenCorreo(2, email, "/restablecer-contrasena");
+            String nuevaClave = "clave-nueva-segura";
+            enviar(post("/api/usuarios/restablecer"), Map.of("token", recuperacion, "contraseñaUsuario", nuevaClave))
+                    .andExpect(status().isNoContent());
+            login(email, nuevaClave).andExpect(status().isForbidden());
+
+            enviar(post("/api/usuarios/verificar-correo"), Map.of("token", verificacion)).andExpect(status().isNoContent());
+            enviar(post("/api/usuarios/verificar-correo"), Map.of("token", verificacion)).andExpect(status().isConflict());
+            login(email, nuevaClave).andExpect(status().isOk()).andExpect(jsonPath("$.token").isString());
+        } finally {
+            usuarios.findByEmailUsuario(email).ifPresent(usuarios::delete);
+        }
+    }
+
+    @Test
+    void soloElUltimoEnlaceDeVerificacionEsValidoYSeLimitaElReenvio() throws Exception {
+        String email = UUID.randomUUID() + "@terapadel.test";
+        try {
+            enviar(post("/api/usuarios/registro"), Map.of("nombreUsuario", "Ana", "emailUsuario", email,
+                    "contraseñaUsuario", "clave-inicial-segura")).andExpect(status().isOk());
+            String anterior = tokenCorreo(1, email, "/verificar-correo");
+            var consulta = Query.query(Criteria.where("emailUsuario").is(email));
+            mongo.updateFirst(consulta, Update.update("verificacionExpira", Instant.now().minusSeconds(1)), Usuario.class);
+            enviar(post("/api/usuarios/verificar-correo"), Map.of("token", anterior)).andExpect(status().isGone());
+            enviar(post("/api/usuarios/reenviar-verificacion"), Map.of("emailUsuario", email)).andExpect(status().isAccepted());
+            verify(correo, org.mockito.Mockito.after(400).times(1)).send(org.mockito.ArgumentMatchers.any(SimpleMailMessage.class));
+
+            String idLimite = "VERIFICACION:" + Instant.now().truncatedTo(ChronoUnit.HOURS).getEpochSecond() + ":" + huella(email);
+            mongo.updateFirst(Query.query(Criteria.where("_id").is(idLimite)),
+                    Update.update("ultimo", Instant.now().minusSeconds(61)), LimiteCorreoCuenta.class);
+            enviar(post("/api/usuarios/reenviar-verificacion"), Map.of("emailUsuario", email)).andExpect(status().isAccepted());
+            String nuevo = tokenCorreo(2, email, "/verificar-correo");
+            assertNotEquals(anterior, nuevo);
+            enviar(post("/api/usuarios/verificar-correo"), Map.of("token", anterior)).andExpect(status().isBadRequest());
+            enviar(post("/api/usuarios/verificar-correo"), Map.of("token", nuevo)).andExpect(status().isNoContent());
+        } finally {
+            usuarios.findByEmailUsuario(email).ifPresent(usuarios::delete);
+        }
+    }
+
+    @Test
+    void elAdministradorConfiguradoPuedeIniciarSesionSinVerificacion() throws Exception {
+        assertEquals(Boolean.TRUE, usuarios.findByEmailUsuario("admin@test.com").orElseThrow().getCorreoVerificado());
+        login("admin@test.com", "admin1234").andExpect(status().isOk()).andExpect(jsonPath("$.usuario.rolUsuario").value("ADMIN"));
+    }
+
+    private String tokenCorreo(int cantidad, String email, String ruta) {
+        var mensajes = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(correo, timeout(5000).times(cantidad)).send(mensajes.capture());
+        var mensaje = mensajes.getValue();
+        assertArrayEquals(new String[]{email}, mensaje.getTo());
+        var enlace = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(ruta) + "#token=([A-Za-z0-9_-]{43})")
+                .matcher(mensaje.getText());
+        assertTrue(enlace.find());
+        return enlace.group(1);
+    }
+
+    private static String huella(String texto) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(texto.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private ResultActions login(String email, String clave) throws Exception {
+        return enviar(post("/api/usuarios/login"), Map.of("emailUsuario", email, "contraseñaUsuario", clave));
     }
 
     @Test

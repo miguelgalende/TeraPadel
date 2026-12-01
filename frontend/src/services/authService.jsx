@@ -1,62 +1,24 @@
-import { API_URL, api } from "../api/api";
+import { api } from "../api/api";
 
-export const solicitarRecuperacion = (emailUsuario) => api("/usuarios/recuperar", {
-  method: "POST", body: JSON.stringify({ emailUsuario }),
+const autenticacion = (ruta, datos) => api(`/usuarios/${ruta}`, {
+  sinSesion: true,
+  method: "POST",
+  body: JSON.stringify(datos),
 });
 
-export const restablecerClave = (token, contraseñaUsuario) => api("/usuarios/restablecer", {
-  method: "POST", body: JSON.stringify({ token, contraseñaUsuario }),
-});
-
-const leerError = async (response, porDefecto) => {
-  try {
-    const body = await response.json();
-    const error = new Error(body.message || porDefecto);
-    if (body.detalles && typeof body.detalles === "object") error.detalles = body.detalles;
-    return error;
-  } catch {
-    return new Error(porDefecto);
-  }
-};
-
-/* LOGIN */
+export const solicitarRecuperacion = (emailUsuario) => autenticacion("recuperar", { emailUsuario });
+export const restablecerClave = (token, contraseñaUsuario) => autenticacion("restablecer", { token, contraseñaUsuario });
+export const verificarCorreo = (token) => autenticacion("verificar-correo", { token });
+export const reenviarVerificacion = (emailUsuario) => autenticacion("reenviar-verificacion", { emailUsuario });
+export const register = (datos) => autenticacion("registro", datos);
 
 export const login = async (credentials) => {
-  const response = await fetch(`${API_URL}/usuarios/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(credentials),
-  });
-
-  if (!response.ok) {
-    throw await leerError(response, "No se pudo iniciar sesión.");
-  }
-
-  const data = await response.json();
+  const data = await autenticacion("login", credentials);
 
   localStorage.setItem("token", data.token);
   localStorage.setItem("usuario", JSON.stringify(data.usuario));
 
   return data;
-};
-
-/* REGISTER: el backend devuelve el usuario sin token, así que se inicia sesión a continuación */
-
-export const register = async (userData) => {
-  const response = await fetch(`${API_URL}/usuarios/registro`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(userData),
-  });
-
-  if (!response.ok) {
-    throw await leerError(response, "No se pudo crear la cuenta.");
-  }
-
-  return login({
-    emailUsuario: userData.emailUsuario,
-    contraseñaUsuario: userData.contraseñaUsuario,
-  });
 };
 
 /* LOGOUT */

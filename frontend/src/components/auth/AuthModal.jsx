@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import useAuth from "../../hooks/useAuth";
+import { validarClave } from "../../features/auth/validarClave";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { Modal } from "../ui/Modal";
@@ -18,16 +19,18 @@ function validar(campo, control, registro) {
   if (campo.required && !control.value.trim()) return "Completa este campo.";
   if (control.validity.typeMismatch) return "Escribe un correo electrónico válido.";
   if (control.validity.patternMismatch) return "Introduce entre 9 y 15 caracteres. Puedes usar números, espacios y +.";
-  if (registro && campo.name === clave.name && control.value.length < 8) return "La contraseña debe tener al menos 8 caracteres.";
+  if (registro && campo.name === clave.name) return validarClave(control.value);
   return "";
 }
 
-export default function AuthModal({ registro = false, onClose, navigate }) {
+export default function AuthModal({ registro = false, onClose, navigate, aviso }) {
   const { login, register } = useAuth();
   const [visible, setVisible] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [errores, setErrores] = useState({});
   const [mensaje, setMensaje] = useState("");
+  const [correoPendiente, setCorreoPendiente] = useState("");
+  const [registroCompleto, setRegistroCompleto] = useState(false);
   const campos = registro ? [...perfil, correo, { ...clave, autoComplete: "new-password" }] : [correo, clave];
 
   async function enviar(evento) {
@@ -43,6 +46,7 @@ export default function AuthModal({ registro = false, onClose, navigate }) {
       datos[campo.name] = control.value;
     });
     setMensaje("");
+    setCorreoPendiente("");
     setErrores(erroresLocales);
     const primerError = Object.keys(erroresLocales)[0];
     if (primerError) {
@@ -52,10 +56,17 @@ export default function AuthModal({ registro = false, onClose, navigate }) {
 
     setEnviando(true);
     try {
-      await (registro ? register(datos) : login(datos));
-      onClose();
-      navigate("/home");
+      if (registro) {
+        await register(datos);
+        setCorreoPendiente(datos.emailUsuario);
+        setRegistroCompleto(true);
+      } else {
+        await login(datos);
+        onClose();
+        navigate("/home");
+      }
     } catch (error) {
+      if (!registro && error.status === 403) setCorreoPendiente(datos.emailUsuario);
       setErrores(error.detalles || {});
       setMensaje(error.detalles ? "Revisa los campos indicados." :
         error instanceof TypeError ? "No se pudo conectar. Inténtalo de nuevo." :
@@ -78,6 +89,7 @@ export default function AuthModal({ registro = false, onClose, navigate }) {
       onChange: () => {
         setErrores((actuales) => ({ ...actuales, [campo.name]: "" }));
         setMensaje("");
+        setCorreoPendiente("");
       },
     };
   }
@@ -89,6 +101,8 @@ export default function AuthModal({ registro = false, onClose, navigate }) {
       onClose={onClose}
       closeDisabled={enviando}
     >
+      {aviso && <p role="status" className="mb-4 text-sm text-exito">{aviso}</p>}
+      {registroCompleto ? <p role="status" className="text-exito">Revisa tu correo para activar tu cuenta</p> :
       <form noValidate onSubmit={enviar}>
         <fieldset disabled={enviando} className="grid min-w-0 gap-4">
           {campos.slice(0, -1).map((campo) => <Input key={campo.name} {...propiedades(campo)} />)}
@@ -102,9 +116,13 @@ export default function AuthModal({ registro = false, onClose, navigate }) {
           {registro ? "Crear cuenta" : "Entrar"}
         </Button>
         {!registro && !enviando && <Link to="/recuperar-contrasena" onClick={onClose} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">
-          He olvidado mi contraseña
+          ¿Has olvidado tu contraseña?
         </Link>}
-      </form>
+      </form>}
+      {correoPendiente && <Link to="/verificar-correo" state={{ email: correoPendiente }} onClick={onClose}
+        className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">
+        Reenviar correo de verificación
+      </Link>}
     </Modal>
   );
 }

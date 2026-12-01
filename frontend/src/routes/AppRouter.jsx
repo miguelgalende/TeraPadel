@@ -7,6 +7,7 @@ import LoginPage from "../features/auth/LoginPage";
 import HomePage from "../features/clubes/HomePage";
 
 const RecuperacionPage = lazy(() => import("../features/auth/RecuperacionPage"));
+const VerificacionPage = lazy(() => import("../features/auth/VerificacionPage"));
 const PistaPage = lazy(() => import("../features/pistas/PistaPage"));
 const ReservasPage = lazy(() => import("../features/reservas/ReservasPage"));
 const PartidoPage = lazy(() => import("../features/reservas/PartidoPage"));
@@ -50,6 +51,8 @@ export default function AppRouter() {
       <Suspense fallback={<p role="status" className="mx-auto max-w-7xl px-4 pb-16 pt-24">Cargando página…</p>}>
         <Routes>
           <Route path="/" element={<LoginPage />} />
+          <Route path="/login" element={<LoginPage acceso />} />
+          <Route path="/verificar-correo" element={<VerificacionPage />} />
           <Route path="/recuperar-contrasena" element={<RecuperacionPage key="solicitar" />} />
           <Route path="/restablecer-contrasena" element={<RecuperacionPage key="restablecer" restablecer />} />
           <Route path="/home" element={<HomePage />} />
