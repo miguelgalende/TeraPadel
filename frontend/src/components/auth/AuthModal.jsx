@@ -112,7 +112,7 @@ export default function AuthModal({ registro = false, onClose, navigate, aviso }
           ))}
           <div className="col-span-2 min-w-0">
             <Input {...propiedades(campos.at(-1))} type={visible ? "text" : "password"} hint={registro ? "Al menos 8 caracteres." : undefined}
-              accion={registro ? (
+              accion={
                 <button type="button" aria-label={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
                   onClick={() => setVisible((actual) => !actual)}
                   className="grid size-11 shrink-0 place-items-center rounded-control text-marca hover:bg-fondo focus-visible:-outline-offset-2">
@@ -123,11 +123,8 @@ export default function AuthModal({ registro = false, onClose, navigate, aviso }
                     {visible && <path d="m3 3 18 18" />}
                   </svg>
                 </button>
-              ) : undefined} />
+              } />
           </div>
-          {!registro && <Button variant="ghost" className="col-span-2 justify-self-start" onClick={() => setVisible((actual) => !actual)}>
-            {visible ? "Ocultar contraseña" : "Mostrar contraseña"}
-          </Button>}
         </fieldset>
         {mensaje && <p role="alert" className="mt-3 rounded-control bg-red-50 p-3 text-sm text-error">{mensaje}</p>}
         <Button type="submit" loading={enviando} className="mt-4 w-full">

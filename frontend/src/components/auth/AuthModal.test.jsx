@@ -16,10 +16,17 @@ test("permite mostrar la contraseña y presenta el error de acceso", async () =>
   render(<MemoryRouter><AuthModal onClose={jest.fn()} navigate={jest.fn()} /></MemoryRouter>);
 
   const clave = screen.getByLabelText("Contraseña");
-  fireEvent.click(screen.getByRole("button", { name: "Mostrar contraseña" }));
-  expect(clave).toHaveAttribute("type", "text");
+  const mostrar = screen.getByRole("button", { name: "Mostrar contraseña" });
+  expect(clave.parentElement).toContainElement(mostrar);
+  expect(clave).toHaveAttribute("type", "password");
   fireEvent.change(clave, { target: { value: "secreta" } });
   fireEvent.change(screen.getByLabelText("Correo electrónico"), { target: { value: "ejemplo@correo.test" } });
+  fireEvent.click(mostrar);
+  expect(clave).toHaveAttribute("type", "text");
+  fireEvent.click(screen.getByRole("button", { name: "Ocultar contraseña" }));
+  expect(clave).toHaveAttribute("type", "password");
+  expect(clave).toHaveValue("secreta");
+  expect(login).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Email o contraseña incorrectos");
   expect(screen.queryByRole("link", { name: "Reenviar correo de verificación" })).not.toBeInTheDocument();
