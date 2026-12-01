@@ -41,8 +41,6 @@ La demo siembra dos clubes y cuatro pistas con imágenes del proyecto. En **Mis 
 
 Para detener solo la demo, ejecuta el mismo prefijo de Compose con `stop` en lugar de `up --build -d`.
 
-El guion, el texto de LinkedIn y las fichas para Destacado están en [Portfolio y LinkedIn](docs/Portfolio-LinkedIn.txt).
-
 ### Opción online para portfolio
 
 La imagen [Dockerfile.demo-public](Dockerfile.demo-public) sirve React y la API desde el mismo origen. [render.yaml](render.yaml) define un único servicio web Free con despliegue manual. El perfil `demo-public` exige una base separada llamada `terapadel_portfolio`, siembra solo un jugador y usa imágenes empaquetadas en la imagen. Se mantienen el catálogo, las reservas y los partidos. La administración, las subidas, la edición de perfil y los flujos de registro y recuperación quedan disponibles en local. La cuenta online es compartida y la demo usa datos ficticios.

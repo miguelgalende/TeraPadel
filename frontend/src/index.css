@@ -26,3 +26,24 @@
     box-shadow: none;
   }
 }
+
+@layer utilities {
+  .control-horario {
+    @apply flex h-11 min-w-0 max-w-full box-border items-center text-left;
+  }
+
+  .control-horario::-webkit-date-and-time-value {
+    text-align: left;
+  }
+
+  @supports (-webkit-touch-callout: none) {
+    /* WebKit en iOS puede sumar el padding lateral al ancho declarado. */
+    input.control-horario {
+      padding-inline: 0;
+    }
+
+    .control-horario::-webkit-date-and-time-value {
+      text-indent: 0.75rem;
+    }
+  }
+}

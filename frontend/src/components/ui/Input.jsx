@@ -27,7 +27,7 @@ export function Input({
   );
 
   return (
-    <div className="space-y-1">
+    <div className="min-w-0 space-y-1">
       <label htmlFor={campo} className="block text-sm font-semibold">{label}</label>
       {accion ? (
         <div className="relative flex items-center">

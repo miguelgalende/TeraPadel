@@ -107,6 +107,7 @@ export default function HomePage() {
     }
   });
   const [disponibilidad, setDisponibilidad] = useState(null);
+  const [fechaElegida, setFechaElegida] = useState(false);
   const [cerrados, setCerrados] = useState(new Set());
   const [buscandoHoras, setBuscandoHoras] = useState(false);
   const [errorHoras, setErrorHoras] = useState("");
@@ -278,15 +279,19 @@ export default function HomePage() {
           {hayFiltros && <Button variant="secondary" onClick={limpiarFiltros}>Limpiar filtros</Button>}
         </Card>
         <Card className="mt-4 border border-slate-200 p-4 sm:p-5">
-          <form onSubmit={buscarHoras} aria-label="Buscar por disponibilidad" className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Input label="Fecha de juego" name="fecha" type="date" min={fechaLocal()} required />
-            <Input label="A partir de" name="desde" type="time" step={1800} defaultValue="18:00" required />
-            <label className="space-y-1 text-sm font-semibold">Duración
-              <select name="bloques" defaultValue="2" className="block min-h-11 w-full rounded-control border border-borde bg-superficie px-3">
+          <form onSubmit={buscarHoras} aria-label="Buscar por disponibilidad" className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Input label="Fecha de juego" name="fecha" type="date" min={fechaLocal()} required
+              className="control-horario" hint={fechaElegida ? undefined : "Selecciona una fecha"}
+              onChange={(evento) => setFechaElegida(Boolean(evento.currentTarget.value))} />
+            <Input label="A partir de" name="desde" type="time" step={1800} defaultValue="18:00" required
+              className="control-horario" />
+            <label className="min-w-0 space-y-1">
+              <span className="block text-sm font-semibold">Duración</span>
+              <select name="bloques" defaultValue="2" className="block h-11 w-full min-w-0 rounded-control border border-borde bg-superficie px-3 text-left text-base">
                 <option value="1">30 minutos</option><option value="2">60 minutos</option><option value="3">90 minutos</option>
               </select>
             </label>
-            <Button type="submit" loading={buscandoHoras}>Buscar horarios libres</Button>
+            <Button type="submit" loading={buscandoHoras} className="w-full sm:mt-6">Buscar horarios libres</Button>
           </form>
           {errorHoras && <p role="alert" className="mt-3 text-sm text-error">{errorHoras}</p>}
         </Card>

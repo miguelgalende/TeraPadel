@@ -82,9 +82,23 @@ test("filtra pistas disponibles, conserva la fecha sugerida y guarda favoritos e
 
   fireEvent.click(await screen.findByRole("button", { name: "Club favorito: Club Norte" }));
   expect(JSON.parse(localStorage.getItem("terapadel-favoritos"))).toEqual(["c1"]);
-  fireEvent.change(screen.getByLabelText("Fecha de juego"), { target: { value: "2099-12-30" } });
+  const fecha = screen.getByLabelText("Fecha de juego");
+  const hora = screen.getByLabelText("A partir de");
+  const duracion = screen.getByLabelText("Duración");
+  expect(fecha).toHaveValue("");
+  expect(fecha).toHaveAccessibleDescription("Selecciona una fecha");
+  expect(hora).toHaveValue("18:00");
+  expect(duracion).toHaveValue("2");
+  fireEvent.change(fecha, { target: { value: "2099-12-30" } });
+  expect(screen.queryByText("Selecciona una fecha")).not.toBeInTheDocument();
+  fireEvent.change(fecha, { target: { value: "" } });
+  expect(fecha).toHaveAccessibleDescription("Selecciona una fecha");
+  fireEvent.change(fecha, { target: { value: "2099-12-30" } });
+  fireEvent.change(hora, { target: { value: "17:30" } });
+  fireEvent.change(duracion, { target: { value: "3" } });
   fireEvent.click(screen.getByRole("button", { name: "Buscar horarios libres" }));
   expect(await screen.findByText("Libre a las 18:30")).toBeInTheDocument();
+  expect(buscarDisponibilidad).toHaveBeenCalledWith({ fecha: "2099-12-30", desde: "17:30", bloques: "3" });
   expect(screen.queryByRole("heading", { name: "Club Sur" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Reservar Pista Norte" }));
   expect(await screen.findByText("2099-12-30 18:30")).toBeInTheDocument();
