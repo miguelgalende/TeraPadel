@@ -41,6 +41,14 @@ test("valida la contraseña de registro y conserva los campos de la API", async 
   expect(clave).toHaveAccessibleDescription("La contraseña debe tener al menos 8 caracteres.");
   expect(register).not.toHaveBeenCalled();
   fireEvent.change(clave, { target: { value: "clavecorrecta" } });
+  const mostrar = screen.getByRole("button", { name: "Mostrar contraseña" });
+  expect(clave.parentElement).toContainElement(mostrar);
+  fireEvent.click(mostrar);
+  expect(clave).toHaveAttribute("type", "text");
+  fireEvent.click(screen.getByRole("button", { name: "Ocultar contraseña" }));
+  expect(clave).toHaveAttribute("type", "password");
+  expect(clave).toHaveValue("clavecorrecta");
+  expect(register).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Crear cuenta" }));
   expect(await screen.findByRole("status")).toHaveTextContent("Revisa tu correo para activar tu cuenta");
   expect(login).not.toHaveBeenCalled();

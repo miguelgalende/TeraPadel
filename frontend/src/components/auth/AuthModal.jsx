@@ -104,12 +104,30 @@ export default function AuthModal({ registro = false, onClose, navigate, aviso }
       {aviso && <p role="status" className="mb-4 text-sm text-exito">{aviso}</p>}
       {registroCompleto ? <p role="status" className="text-exito">Revisa tu correo para activar tu cuenta</p> :
       <form noValidate onSubmit={enviar}>
-        <fieldset disabled={enviando} className="grid min-w-0 gap-4">
-          {campos.slice(0, -1).map((campo) => <Input key={campo.name} {...propiedades(campo)} />)}
-          <Input {...propiedades(campos.at(-1))} type={visible ? "text" : "password"} hint={registro ? "Al menos 8 caracteres." : undefined} />
-          <Button variant="ghost" className="justify-self-start" onClick={() => setVisible((actual) => !actual)}>
+        <fieldset disabled={enviando} className={`grid min-w-0 grid-cols-2 ${registro ? "gap-3" : "gap-4"}`}>
+          {campos.slice(0, -1).map((campo, indice) => (
+            <div key={campo.name} className={registro && indice < 2 ? "col-span-2 min-w-0 min-[360px]:col-span-1" : "col-span-2 min-w-0"}>
+              <Input {...propiedades(campo)} />
+            </div>
+          ))}
+          <div className="col-span-2 min-w-0">
+            <Input {...propiedades(campos.at(-1))} type={visible ? "text" : "password"} hint={registro ? "Al menos 8 caracteres." : undefined}
+              accion={registro ? (
+                <button type="button" aria-label={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
+                  onClick={() => setVisible((actual) => !actual)}
+                  className="grid size-11 shrink-0 place-items-center rounded-control text-marca hover:bg-fondo focus-visible:-outline-offset-2">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
+                    strokeLinecap="round" strokeLinejoin="round" className="size-5">
+                    <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" />
+                    <circle cx="12" cy="12" r="2.5" />
+                    {visible && <path d="m3 3 18 18" />}
+                  </svg>
+                </button>
+              ) : undefined} />
+          </div>
+          {!registro && <Button variant="ghost" className="col-span-2 justify-self-start" onClick={() => setVisible((actual) => !actual)}>
             {visible ? "Ocultar contraseña" : "Mostrar contraseña"}
-          </Button>
+          </Button>}
         </fieldset>
         {mensaje && <p role="alert" className="mt-3 rounded-control bg-red-50 p-3 text-sm text-error">{mensaje}</p>}
         <Button type="submit" loading={enviando} className="mt-4 w-full">
