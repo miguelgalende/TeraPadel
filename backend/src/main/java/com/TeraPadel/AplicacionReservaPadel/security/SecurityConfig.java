@@ -50,6 +50,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/usuarios/recuperar", "/api/usuarios/restablecer").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/imagenes/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/partidos/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/partidos-abiertos").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/imagenes").hasAnyRole("ADMIN", "CLUB_MANAGER")
 
                         // Lectura publica: se necesita para explorar clubs/pistas sin cuenta

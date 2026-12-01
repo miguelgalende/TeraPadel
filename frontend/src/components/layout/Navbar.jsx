@@ -6,7 +6,7 @@ import LoginModal from "../auth/LoginModal";
 import RegisterModal from "../auth/RegisterModal";
 import { Button } from "../ui/Button";
 
-const enlace = "flex min-h-11 items-center rounded-control px-3 text-sm font-semibold transition-colors duration-180 motion-reduce:transition-none md:px-2 lg:px-3";
+const enlace = "flex min-h-11 items-center rounded-control px-3 text-sm font-semibold transition-colors duration-180 motion-reduce:transition-none";
 const perfil = "rounded-control border border-white/40 px-3 text-sm font-semibold text-white hover:bg-white/10";
 
 function EnlaceNav({ to, children, onClick }) {
@@ -51,7 +51,7 @@ function Navegacion() {
 
   function navegarTrasAcceso(destino) {
     if (pathname === "/pista") return;
-    navigate(pathname === "/reservas" ? pathname : destino);
+    navigate(["/reservas", "/partidos-abiertos"].includes(pathname) ? pathname : destino);
   }
 
   function cerrarSesion() {
@@ -102,7 +102,7 @@ function Navegacion() {
             type="button"
             aria-expanded={menuAbierto}
             aria-controls="menu-principal"
-            className={`${perfil} grid size-11 shrink-0 place-items-center p-0 md:hidden`}
+            className={`${perfil} grid size-11 shrink-0 place-items-center p-0 lg:hidden`}
             onClick={() => setMenuAbierto(!menuAbierto)}
           >
             <span className="sr-only">{menuAbierto ? "Cerrar menú" : "Menú"}</span>
@@ -115,9 +115,10 @@ function Navegacion() {
 
           <div
             id="menu-principal"
-            className={`${menuAbierto ? "flex" : "hidden"} absolute right-4 top-[calc(100%-0.25rem)] w-72 max-w-[calc(100%-2rem)] max-h-[calc(100dvh-4rem)] flex-col gap-2 overflow-y-auto rounded-tarjeta border border-white/20 bg-marca p-3 shadow-flotante md:static md:flex md:w-auto md:max-w-none md:max-h-none md:flex-row md:items-center md:overflow-visible md:border-0 md:p-0 md:shadow-none lg:gap-3`}
+            className={`${menuAbierto ? "flex" : "hidden"} absolute right-4 top-[calc(100%-0.25rem)] w-72 max-w-[calc(100%-2rem)] max-h-[calc(100dvh-4rem)] flex-col gap-2 overflow-y-auto rounded-tarjeta border border-white/20 bg-marca p-3 shadow-flotante lg:static lg:flex lg:w-auto lg:max-w-none lg:max-h-none lg:flex-row lg:items-center lg:overflow-visible lg:border-0 lg:p-0 lg:shadow-none lg:gap-3`}
           >
             <EnlaceNav to="/home" onClick={cerrarMenu}>Explorar clubes</EnlaceNav>
+            <EnlaceNav to="/partidos-abiertos" onClick={cerrarMenu}>Partidos abiertos</EnlaceNav>
             {usuario && <EnlaceNav to="/reservas" onClick={cerrarMenu}>Mis reservas</EnlaceNav>}
             {["ADMIN", "CLUB_MANAGER"].includes(usuario?.rolUsuario) && <EnlaceNav to="/admin" onClick={cerrarMenu}>Administración</EnlaceNav>}
 
@@ -129,7 +130,7 @@ function Navegacion() {
                   Mi cuenta
                   <span aria-hidden="true" className="mb-1 size-2 rotate-45 border-b-2 border-r-2 border-current" />
                 </summary>
-                <div className="mt-2 min-w-48 rounded-tarjeta bg-superficie p-3 text-marca shadow-flotante md:absolute md:right-0 md:top-full">
+                <div className="mt-2 min-w-48 rounded-tarjeta bg-superficie p-3 text-marca shadow-flotante lg:absolute lg:right-0 lg:top-full">
                   {usuario.nombreUsuario && <p className="break-words px-2 pb-2 text-sm font-semibold">{usuario.nombreUsuario}</p>}
                   <Button variant="ghost" onClick={cerrarSesion} className="w-full">Cerrar sesión</Button>
                 </div>

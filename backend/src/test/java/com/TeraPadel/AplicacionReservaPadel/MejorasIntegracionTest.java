@@ -9,6 +9,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.TeraPadel.AplicacionReservaPadel.model.Usuario;
 import com.TeraPadel.AplicacionReservaPadel.model.Reserva;
+import com.TeraPadel.AplicacionReservaPadel.model.Club;
+import com.TeraPadel.AplicacionReservaPadel.model.Pista;
 import com.TeraPadel.AplicacionReservaPadel.repository.ClubMongoRepository;
 import com.TeraPadel.AplicacionReservaPadel.repository.PistaMongoRepository;
 import com.TeraPadel.AplicacionReservaPadel.repository.ReservaMongoRepository;
@@ -24,6 +26,9 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -219,6 +224,100 @@ class MejorasIntegracionTest {
             if (idClub != null) clubes.deleteById(idClub);
             if (imagen != null) Files.deleteIfExists(Path.of("target/imagenes-test", Path.of(imagen).getFileName().toString()));
             usuarios.deleteById(usuario.getIdUsuario());
+        }
+    }
+
+    @Test
+    void elPartidoAbiertoProtegeLasSolicitudesYLaUltimaPlaza() throws Exception {
+        var organizador = usuarioDePrueba();
+        var ana = usuarioDePrueba();
+        var alex = usuarioDePrueba();
+        var club = new Club();
+        club.setNombreClub("Club de partidos");
+        clubes.save(club);
+        var pista = new Pista();
+        pista.setIdClub(club.getIdClub());
+        pista.setNombrePista("Pista de partidos");
+        pista.setHorario(List.of("10:00", "11:00"));
+        pistas.save(pista);
+        String base = "/api/partidos-abiertos";
+        String token = jwt.generarToken(organizador.getEmailUsuario(), null);
+        String tokenAna = jwt.generarToken(ana.getEmailUsuario(), null);
+        String tokenAlex = jwt.generarToken(alex.getEmailUsuario(), null);
+        var fecha = LocalDate.now().plusDays(3);
+        try {
+            var datos = Map.of("idPista", pista.getIdPista(), "idUsuario", organizador.getIdUsuario(),
+                    "inicioReserva", fecha + "T10:00:00", "finReserva", fecha + "T10:30:00");
+            String id = campo(enviar(conToken(post("/api/reservas/crear"), token), datos).andExpect(status().isOk()), "idReserva");
+            String partido = base + "/" + id;
+            var publicar = Map.of("publicado", true, "plazas", 1, "nivel", "INTERMEDIO");
+
+            mvc.perform(get(partido + "/gestion")).andExpect(status().isUnauthorized());
+            enviar(conToken(put(partido + "/gestion"), tokenAna), publicar).andExpect(status().isNotFound());
+            enviar(conToken(put(partido + "/gestion"), token), Map.of("publicado", true, "plazas", 4, "nivel", "INTERMEDIO"))
+                    .andExpect(status().isBadRequest());
+            enviar(conToken(put(partido + "/gestion"), token), publicar).andExpect(status().isOk());
+            mvc.perform(get(base)).andExpect(status().isOk()).andExpect(jsonPath("$.partidos[0].club").value("Club de partidos"))
+                    .andExpect(jsonPath("$.partidos[0].plazasLibres").value(1))
+                    .andExpect(jsonPath("$.partidos[0].idUsuario").doesNotExist())
+                    .andExpect(jsonPath("$.partidos[0].solicitudes").doesNotExist());
+            mvc.perform(put(partido + "/solicitud")).andExpect(status().isUnauthorized());
+            mvc.perform(conToken(put(partido + "/solicitud"), token)).andExpect(status().isConflict());
+            mvc.perform(conToken(put(partido + "/solicitud"), tokenAna)).andExpect(status().isNoContent());
+            mvc.perform(conToken(put(partido + "/solicitud"), tokenAna)).andExpect(status().isNoContent());
+            mvc.perform(conToken(put(partido + "/solicitud"), tokenAlex)).andExpect(status().isNoContent());
+            var gestion = mvc.perform(conToken(get(partido + "/gestion"), token)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.solicitudes.length()").value(2))
+                    .andExpect(jsonPath("$.solicitudes[0].usuario").doesNotExist()).andReturn().getResponse();
+            var solicitudes = json.readTree(gestion.getContentAsByteArray()).get("solicitudes");
+            String primera = partido + "/solicitudes/" + solicitudes.get(0).get("id").asText();
+            String segunda = partido + "/solicitudes/" + solicitudes.get(1).get("id").asText();
+            enviar(conToken(put(primera), tokenAlex), Map.of("aceptar", true)).andExpect(status().isNotFound());
+            try (var ejecutor = Executors.newVirtualThreadPerTaskExecutor()) {
+                var salida = new CountDownLatch(1);
+                var una = ejecutor.submit(() -> {
+                    salida.await();
+                    return enviar(conToken(put(primera), token), Map.of("aceptar", true)).andReturn().getResponse().getStatus();
+                });
+                var otra = ejecutor.submit(() -> {
+                    salida.await();
+                    return enviar(conToken(put(segunda), token), Map.of("aceptar", true)).andReturn().getResponse().getStatus();
+                });
+                salida.countDown();
+                var estados = List.of(una.get(10, TimeUnit.SECONDS), otra.get(10, TimeUnit.SECONDS));
+                assertTrue(estados.containsAll(List.of(200, 409)), estados.toString());
+                String aceptado = estados.getFirst() == 200 ? tokenAna : tokenAlex;
+                mvc.perform(conToken(get(base + "/mis-solicitudes"), aceptado)).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.partidos[0].miSolicitud").value("ACEPTADA"));
+                mvc.perform(get(base)).andExpect(status().isOk()).andExpect(jsonPath("$.partidos").isEmpty());
+                mvc.perform(conToken(delete(partido + "/solicitud"), aceptado)).andExpect(status().isNoContent());
+            }
+            mvc.perform(get(base)).andExpect(status().isOk()).andExpect(jsonPath("$.partidos[0].plazasLibres").value(1));
+            enviar(conToken(put(partido + "/gestion"), token), Map.of("publicado", false, "plazas", 1, "nivel", "INTERMEDIO"))
+                    .andExpect(status().isOk());
+            mvc.perform(get(base)).andExpect(status().isOk()).andExpect(jsonPath("$.partidos").isEmpty());
+            enviar(conToken(put(partido + "/gestion"), token), publicar).andExpect(status().isOk());
+
+            String codigo = campo(mvc.perform(conToken(post("/api/reservas/" + id + "/enlace"), token))
+                    .andExpect(status().isOk()), "codigo");
+            var cambio = new java.util.HashMap<>(datos);
+            cambio.put("idReserva", id);
+            cambio.put("inicioReserva", fecha + "T11:00:00");
+            cambio.put("finReserva", fecha + "T11:30:00");
+            enviar(conToken(put("/api/reservas/actualizar"), token), cambio).andExpect(status().isOk());
+            mvc.perform(get(base)).andExpect(status().isOk()).andExpect(jsonPath("$.partidos").isEmpty());
+            mvc.perform(conToken(get(partido + "/gestion"), token)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.solicitudes").isEmpty());
+            mvc.perform(get("/api/partidos/" + codigo)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.inicio").value(fecha + "T11:00:00"));
+            enviar(conToken(put(partido + "/gestion"), token), publicar).andExpect(status().isOk());
+            mvc.perform(conToken(delete("/api/reservas/eliminar/" + id), token)).andExpect(status().isNoContent());
+            mvc.perform(get(base)).andExpect(status().isOk()).andExpect(jsonPath("$.partidos").isEmpty());
+        } finally {
+            reservas.deleteAll(reservas.findByIdPista(pista.getIdPista()));
+            pistas.delete(pista);
+            clubes.delete(club);
+            usuarios.deleteAll(List.of(organizador, ana, alex));
         }
     }
 

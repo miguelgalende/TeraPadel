@@ -126,14 +126,24 @@ public class ReservaServiceImpl implements ReservaService {
                         throw new ReservaConflictoException("Alguno de los nuevos horarios ya está reservado ese día");
                 }
 
-                reserva.setIdPista(idPistaNueva);
-                reserva.setInicioReserva(nuevoInicio);
-                reserva.setFinReserva(nuevoFin);
-                reserva.setEstadoReserva(nuevoEstado);
-
                 Reserva actualizada;
                 try {
-                        actualizada = reservaMongoRepository.save(reserva);
+                        var vigente = Criteria.where("_id").is(reserva.getIdReserva())
+                                        .and("estadoReserva").is(reserva.getEstadoReserva())
+                                        .and("idPista").is(idPistaAntigua)
+                                        .and("inicioReserva").is(reserva.getInicioReserva())
+                                        .and("finReserva").is(reserva.getFinReserva());
+                        var cambio = Update.update("idPista", idPistaNueva).set("inicioReserva", nuevoInicio)
+                                        .set("finReserva", nuevoFin).set("estadoReserva", nuevoEstado);
+                        if (!idPistaAntigua.equals(idPistaNueva) || !reserva.getInicioReserva().equals(nuevoInicio)
+                                        || !reserva.getFinReserva().equals(nuevoFin)) {
+                                cambio.unset("partidoAbierto");
+                        }
+                        actualizada = mongoTemplate.findAndModify(Query.query(vigente), cambio,
+                                        FindAndModifyOptions.options().returnNew(true), Reserva.class);
+                        if (actualizada == null) {
+                                throw new ReservaConflictoException("La reserva cambió. Vuelve a cargarla.");
+                        }
                 } catch (RuntimeException ex) {
                         if (!aReclamar.isEmpty()) liberarBloques(idPistaNueva, fechaNueva, aReclamar);
                         throw ex;

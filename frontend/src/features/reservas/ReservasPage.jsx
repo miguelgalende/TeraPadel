@@ -14,6 +14,7 @@ import { eliminarReserva, listarEspera, listarReservasUsuario, quitarEspera } fr
 import { descargarCalendario } from "../../utils/calendario";
 import { formatearFecha, intervalo } from "../../utils/dateUtils";
 import CompartirPartido from "./CompartirPartido";
+import GestionPartidoAbierto from "../partidos/GestionPartidoAbierto";
 
 const estados = {
   ACTIVA: { texto: "Activa", tono: "success" },
@@ -59,6 +60,7 @@ function TarjetaReserva({ reserva, cancelar, editable }) {
         </Link>
         <Button variant="ghost" onClick={() => descargarCalendario(reserva, reserva.pista, reserva.club)}>Añadir al calendario</Button>
         <CompartirPartido id={reserva.idReserva} />
+        <GestionPartidoAbierto reservaId={reserva.idReserva} />
       </div>}
       {cancelar && (
         <Button
