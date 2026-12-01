@@ -2,6 +2,8 @@
 
 Aplicación de reservas de pistas de pádel con Spring Boot, React y MongoDB.
 
+La [guía de TeraPadel en PDF](docs/Guia-TeraPadel.pdf) recoge las funciones para jugadores, gestores y administradores, junto con el arranque en local y el mantenimiento.
+
 ## Arranque con Docker
 
 1. Inicia Docker Desktop o el motor Docker con Compose v2.
