@@ -16,8 +16,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.time.Duration;
-
 @RestController
 @RequestMapping("/api/imagenes")
 public class ImagenController {
@@ -75,7 +73,7 @@ public class ImagenController {
         if (!Files.isRegularFile(archivo)) return ResponseEntity.notFound().build();
         return ResponseEntity.ok()
                 .contentType(nombre.endsWith(".png") ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG)
-                .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePublic().immutable())
+                .cacheControl(CacheControl.noStore())
                 .body(new FileSystemResource(archivo));
     }
 }

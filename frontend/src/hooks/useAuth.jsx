@@ -1,34 +1,6 @@
-import { useState, useEffect } from "react";
-import * as authService from "../services/authService";
+import { useContext } from "react";
+import { SesionContext } from "./SesionProvider";
 
 export default function useAuth() {
-  const [user, setUser] = useState(null);
-
-  useEffect(() => {
-    const storedUser = authService.getUser();
-    if (storedUser) {
-      setUser(storedUser);
-    }
-  }, []);
-
-  const login = async (loginData) => {
-    const data = await authService.login(loginData);
-    setUser(data.usuario);
-    return data;
-  };
-
-  const logout = () => {
-    authService.logout();
-    setUser(null);
-  };
-
-  const isAuthenticated = !!user;
-
-  return {
-    user,
-    login,
-    register: authService.register,
-    logout,
-    isAuthenticated,
-  };
+  return useContext(SesionContext);
 }

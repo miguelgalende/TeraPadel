@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { API_URL } from "../../api/api";
+import { useEffect, useRef, useState } from "react";
+import { api } from "../../api/api";
 import { Skeleton } from "./Skeleton";
 
 function Foto({ src, alt, loading, onStatusChange, fallback }) {
@@ -38,6 +38,61 @@ function Foto({ src, alt, loading, onStatusChange, fallback }) {
   );
 }
 
+function FotoPrivada({ src, alt, loading, onStatusChange, fallback }) {
+  const contenedor = useRef(null);
+  const [url, setUrl] = useState(null);
+
+  useEffect(() => {
+    const peticion = new AbortController();
+    let objeto;
+    let observador;
+    let limite;
+
+    function error() {
+      setUrl("");
+      onStatusChange?.("error");
+    }
+
+    function cargar() {
+      observador?.disconnect();
+      if (loading === "eager") {
+        limite = setTimeout(() => { peticion.abort(); error(); }, 10000);
+      }
+      api(src, { signal: peticion.signal, tipoRespuesta: "blob" }).then((archivo) => {
+        if (peticion.signal.aborted) return;
+        objeto = URL.createObjectURL(archivo);
+        setUrl(objeto);
+      }).catch(() => {
+        if (!peticion.signal.aborted) error();
+      }).finally(() => clearTimeout(limite));
+    }
+
+    if (loading === "lazy" && typeof IntersectionObserver !== "undefined") {
+      observador = new IntersectionObserver((entradas) => {
+        if (entradas.some((entrada) => entrada.isIntersecting)) cargar();
+      }, { rootMargin: "200px" });
+      observador.observe(contenedor.current);
+    } else {
+      cargar();
+    }
+
+    return () => {
+      observador?.disconnect();
+      clearTimeout(limite);
+      peticion.abort();
+      if (objeto) URL.revokeObjectURL(objeto);
+    };
+  }, [src, loading, onStatusChange]);
+
+  if (url === "") return fallback;
+  return (
+    <div ref={contenedor} className="absolute inset-0">
+      {url ? <Foto src={url} alt={alt} loading={loading} onStatusChange={onStatusChange} fallback={fallback} /> :
+        <Skeleton className="absolute inset-0" />}
+    </div>
+  );
+}
+
 export function ImagenConFallback({
   src,
   alt = "",
@@ -47,7 +102,7 @@ export function ImagenConFallback({
   onStatusChange,
 }) {
   const ruta = src?.trim();
-  const url = ruta?.startsWith("/imagenes/") ? API_URL + ruta : ruta;
+  const privada = ruta?.startsWith("/imagenes/");
   const iniciales = nombre.trim().split(/\s+/).slice(0, 2)
     .map((palabra) => palabra[0] || "").join("").toLocaleUpperCase("es");
   const fallback = (
@@ -55,11 +110,12 @@ export function ImagenConFallback({
       {iniciales || "TP"}
     </span>
   );
+  const Imagen = privada ? FotoPrivada : Foto;
 
   return (
     <div className={`relative isolate grid place-items-center overflow-hidden bg-gradient-to-br from-marca via-marca to-lima text-white ${className}`}>
-      {url ? (
-        <Foto key={url} src={url} alt={alt} loading={loading} onStatusChange={onStatusChange} fallback={fallback} />
+      {ruta ? (
+        <Imagen key={ruta} src={ruta} alt={alt} loading={loading} onStatusChange={onStatusChange} fallback={fallback} />
       ) : fallback}
     </div>
   );

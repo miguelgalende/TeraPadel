@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import logo from "../../assets/logopadel.png";
-import { getUser, logout } from "../../services/authService";
+import useAuth from "../../hooks/useAuth";
 import LoginModal from "../auth/LoginModal";
 import RegisterModal from "../auth/RegisterModal";
 import { Button } from "../ui/Button";
@@ -23,13 +23,12 @@ function EnlaceNav({ to, children, onClick }) {
 
 function Navegacion() {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [modal, setModal] = useState(null);
   const botonMenu = useRef(null);
   const botonAcceso = useRef(null);
   const cuenta = useRef(null);
-  const usuario = getUser();
+  const { user: usuario, logout } = useAuth();
 
   const cerrarMenu = () => setMenuAbierto(false);
 
@@ -50,15 +49,14 @@ function Navegacion() {
   }
 
   function navegarTrasAcceso(destino) {
-    if (pathname === "/pista") return;
-    navigate(["/reservas", "/partidos-abiertos"].includes(pathname) ? pathname : destino);
+    navigate(destino, { replace: true });
   }
 
   function cerrarSesion() {
-    logout();
-    cerrarMenu();
     cuenta.current.open = false;
-    navigate("/");
+    cerrarMenu();
+    logout();
+    navigate("/", { replace: true });
   }
 
   function gestionarEscape(evento) {
@@ -85,9 +83,10 @@ function Navegacion() {
           onBlur={(evento) => {
             if (evento.relatedTarget && !evento.currentTarget.contains(evento.relatedTarget)) cerrarMenu();
           }}
-          className="relative mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8"
+          className="relative mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6 lg:px-8"
         >
-          <Link to="/" onClick={cerrarMenu} className="relative h-14 w-56 max-w-[65vw] shrink-0 overflow-hidden rounded-control lg:w-[15.5rem]">
+          <Link to={usuario ? "/home" : "/"} onClick={cerrarMenu}
+            className={`relative h-14 w-56 max-w-[65vw] overflow-hidden rounded-control lg:w-[15.5rem] ${usuario ? "shrink-0" : "min-w-0"}`}>
             <img
               src={logo}
               alt="TeraPadel"
@@ -97,32 +96,32 @@ function Navegacion() {
             />
           </Link>
 
-          <button
-            ref={botonMenu}
-            type="button"
-            aria-expanded={menuAbierto}
-            aria-controls="menu-principal"
-            className={`${perfil} grid size-11 shrink-0 place-items-center p-0 lg:hidden`}
-            onClick={() => setMenuAbierto(!menuAbierto)}
-          >
-            <span className="sr-only">{menuAbierto ? "Cerrar menú" : "Menú"}</span>
-            <span aria-hidden="true" className="relative block h-5 w-6">
-              <span className={`absolute left-0 top-1/2 h-0.5 w-full rounded-full bg-current transition-transform duration-180 motion-reduce:transition-none ${menuAbierto ? "rotate-45" : "-translate-y-2"}`} />
-              <span className={`absolute left-0 top-1/2 h-0.5 w-full rounded-full bg-current ${menuAbierto ? "opacity-0" : ""}`} />
-              <span className={`absolute left-0 top-1/2 h-0.5 w-full rounded-full bg-current transition-transform duration-180 motion-reduce:transition-none ${menuAbierto ? "-rotate-45" : "translate-y-2"}`} />
-            </span>
-          </button>
+          {usuario ? <>
+            <button
+              ref={botonMenu}
+              type="button"
+              aria-expanded={menuAbierto}
+              aria-controls="menu-principal"
+              className={`${perfil} grid size-11 shrink-0 place-items-center p-0 lg:hidden`}
+              onClick={() => setMenuAbierto(!menuAbierto)}
+            >
+              <span className="sr-only">{menuAbierto ? "Cerrar menú" : "Menú"}</span>
+              <span aria-hidden="true" className="relative block h-5 w-6">
+                <span className={`absolute left-0 top-1/2 h-0.5 w-full rounded-full bg-current transition-transform duration-180 motion-reduce:transition-none ${menuAbierto ? "rotate-45" : "-translate-y-2"}`} />
+                <span className={`absolute left-0 top-1/2 h-0.5 w-full rounded-full bg-current ${menuAbierto ? "opacity-0" : ""}`} />
+                <span className={`absolute left-0 top-1/2 h-0.5 w-full rounded-full bg-current transition-transform duration-180 motion-reduce:transition-none ${menuAbierto ? "-rotate-45" : "translate-y-2"}`} />
+              </span>
+            </button>
 
-          <div
-            id="menu-principal"
-            className={`${menuAbierto ? "flex" : "hidden"} absolute right-4 top-[calc(100%-0.25rem)] w-72 max-w-[calc(100%-2rem)] max-h-[calc(100dvh-4rem)] flex-col gap-2 overflow-y-auto rounded-tarjeta border border-white/20 bg-marca p-3 shadow-flotante lg:static lg:flex lg:w-auto lg:max-w-none lg:max-h-none lg:flex-row lg:items-center lg:overflow-visible lg:border-0 lg:p-0 lg:shadow-none lg:gap-3`}
-          >
-            <EnlaceNav to="/home" onClick={cerrarMenu}>Explorar clubes</EnlaceNav>
-            <EnlaceNav to="/partidos-abiertos" onClick={cerrarMenu}>Partidos abiertos</EnlaceNav>
-            {usuario && <EnlaceNav to="/reservas" onClick={cerrarMenu}>Mis reservas</EnlaceNav>}
-            {["ADMIN", "CLUB_MANAGER"].includes(usuario?.rolUsuario) && <EnlaceNav to="/admin" onClick={cerrarMenu}>Administración</EnlaceNav>}
+            <div
+              id="menu-principal"
+              className={`${menuAbierto ? "flex" : "hidden"} absolute right-4 top-[calc(100%-0.25rem)] w-72 max-w-[calc(100%-2rem)] max-h-[calc(100dvh-4rem)] flex-col gap-2 overflow-y-auto rounded-tarjeta border border-white/20 bg-marca p-3 shadow-flotante lg:static lg:flex lg:w-auto lg:max-w-none lg:max-h-none lg:flex-row lg:items-center lg:overflow-visible lg:border-0 lg:p-0 lg:shadow-none lg:gap-3`}
+            >
+              <EnlaceNav to="/home" onClick={cerrarMenu}>Explorar clubes</EnlaceNav>
+              <EnlaceNav to="/partidos-abiertos" onClick={cerrarMenu}>Partidos abiertos</EnlaceNav>
+              <EnlaceNav to="/reservas" onClick={cerrarMenu}>Mis reservas</EnlaceNav>
+              {["ADMIN", "CLUB_MANAGER"].includes(usuario.rolUsuario) && <EnlaceNav to="/admin" onClick={cerrarMenu}>Administración</EnlaceNav>}
 
-            {usuario ? (
               <details ref={cuenta} className="relative" onBlur={(evento) => {
                 if (!evento.currentTarget.contains(evento.relatedTarget)) evento.currentTarget.open = false;
               }}>
@@ -135,15 +134,15 @@ function Navegacion() {
                   <Button variant="ghost" onClick={cerrarSesion} className="w-full">Cerrar sesión</Button>
                 </div>
               </details>
-            ) : (
-              <>
-                <button type="button" className={`${perfil} min-h-11 transition-colors duration-180 motion-reduce:transition-none`} onClick={(evento) => abrirModal("registro", evento.currentTarget)}>
-                  Registrarse
-                </button>
-                <Button onClick={(evento) => abrirModal("login", evento.currentTarget)}>Iniciar sesión</Button>
-              </>
-            )}
-          </div>
+            </div>
+          </> : (
+            <div className="flex shrink-0 items-center gap-2 whitespace-nowrap sm:gap-3">
+              <button type="button" className={`${perfil} min-h-11 !px-2 !text-xs sm:!px-4 sm:!text-sm`}
+                onClick={(evento) => abrirModal("registro", evento.currentTarget)}>Registrarse</button>
+              <Button className="!px-2 !text-xs sm:!px-4 sm:!text-sm"
+                onClick={(evento) => abrirModal("login", evento.currentTarget)}>Iniciar sesión</Button>
+            </div>
+          )}
         </nav>
       </header>
       {modal === "login" && <LoginModal onClose={cerrarModal} navigate={navegarTrasAcceso} />}

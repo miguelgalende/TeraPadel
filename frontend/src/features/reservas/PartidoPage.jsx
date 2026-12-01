@@ -12,7 +12,7 @@ export default function PartidoPage() {
 
   useEffect(() => {
     let activo = true;
-    api("/partidos/" + encodeURIComponent(codigo), { headers: {} }).then(
+    api("/partidos/" + encodeURIComponent(codigo)).then(
       (datos) => { if (activo) datos ? setPartido(datos) : setError(true); },
       () => { if (activo) setError(true); },
     );

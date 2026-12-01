@@ -53,7 +53,7 @@ public class PartidosAbiertos {
             List<SolicitudOrganizador> solicitudes) {}
 
     public Listado listar(String correo, int pagina, boolean misSolicitudes) {
-        String usuario = correo == null ? null : usuario(correo);
+        String usuario = usuario(correo);
         var filtro = futuras();
         if (misSolicitudes) {
             filtro.and(PARTIDO + ".solicitudes.usuario").is(usuario);

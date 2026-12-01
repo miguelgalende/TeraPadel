@@ -26,7 +26,7 @@ public class PartidosAbiertosController {
     @GetMapping
     public ResponseEntity<PartidosAbiertos.Listado> listar(@RequestParam(name = "pagina", defaultValue = "0") @Min(0) int pagina,
             Principal principal) {
-        return sinCache(partidos.listar(principal == null ? null : principal.getName(), pagina, false));
+        return sinCache(partidos.listar(principal.getName(), pagina, false));
     }
 
     @GetMapping("/mis-solicitudes")

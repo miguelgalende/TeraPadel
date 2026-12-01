@@ -4,6 +4,7 @@ import { useLocation } from "react-router-dom";
 import AppRouter from "./routes/AppRouter";
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
+import SesionProvider from "./hooks/SesionProvider";
 
 export default function App() {
   const { pathname } = useLocation();
@@ -19,12 +20,14 @@ export default function App() {
   }, [pathname]);
 
   return (
-    <div className="min-h-screen bg-fondo flex flex-col">
-      <Navbar />
-      <main id="contenido-principal" ref={contenido} tabIndex={-1} className="min-w-0 flex-grow">
-        <AppRouter />
-      </main>
-      <Footer />
-    </div>
+    <SesionProvider>
+      <div className="min-h-screen bg-fondo flex flex-col">
+        <Navbar />
+        <main id="contenido-principal" ref={contenido} tabIndex={-1} className="flex min-w-0 flex-1 flex-col">
+          <AppRouter />
+        </main>
+        <Footer />
+      </div>
+    </SesionProvider>
   );
 }

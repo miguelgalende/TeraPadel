@@ -1,7 +1,9 @@
+import { cerrarSesion, obtenerToken } from "../services/sesionStorage";
+
 export const API_URL = "/api";
 
-export const api = async (endpoint, { sinSesion = false, ...options } = {}) => {
-  const token = sinSesion ? null : localStorage.getItem("token");
+export const api = async (endpoint, { sinSesion = false, tipoRespuesta, ...options } = {}) => {
+  const token = sinSesion ? null : obtenerToken();
 
   const config = {
     headers: {
@@ -16,9 +18,10 @@ export const api = async (endpoint, { sinSesion = false, ...options } = {}) => {
   if (!response.ok) {
     // Sesión caducada o token inválido: se limpia para no seguir enviándolo.
     if (response.status === 401 && token) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("usuario");
-      throw new Error("Tu sesión ha caducado. Vuelve a iniciar sesión.");
+      cerrarSesion(token);
+      const error = new Error("Tu sesión ha caducado. Vuelve a iniciar sesión.");
+      error.status = 401;
+      throw error;
     }
 
     const raw = await response.text();
@@ -37,6 +40,7 @@ export const api = async (endpoint, { sinSesion = false, ...options } = {}) => {
     throw error;
   }
 
+  if (tipoRespuesta === "blob") return response.blob();
   try {
     return await response.json();
   } catch {

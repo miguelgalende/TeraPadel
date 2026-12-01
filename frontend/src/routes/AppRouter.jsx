@@ -1,11 +1,11 @@
 import { Component, lazy, Suspense } from "react";
-import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { Routes, Route, Navigate, Outlet, useLocation } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import { EmptyState } from "../components/ui/EmptyState";
-import { getUser } from "../services/authService";
+import useAuth from "../hooks/useAuth";
 import LoginPage from "../features/auth/LoginPage";
-import HomePage from "../features/clubes/HomePage";
 
+const HomePage = lazy(() => import("../features/clubes/HomePage"));
 const RecuperacionPage = lazy(() => import("../features/auth/RecuperacionPage"));
 const VerificacionPage = lazy(() => import("../features/auth/VerificacionPage"));
 const PistaPage = lazy(() => import("../features/pistas/PistaPage"));
@@ -35,12 +35,32 @@ class ErrorPagina extends Component {
   }
 }
 
-function PrivateAdminRoute({ children }) {
-  const usuario = getUser();
-  if (!["ADMIN", "CLUB_MANAGER"].includes(usuario?.rolUsuario)) {
-    return <Navigate to="/home" />;
-  }
-  return children;
+function ComprobacionSesion() {
+  const { estado, reintentar } = useAuth();
+  return (
+    <div className="mx-auto w-full max-w-xl px-4 pb-16 pt-24">
+      {estado === "error" ? <EmptyState title="No se pudo comprobar tu sesión"
+        action={<Button onClick={reintentar}>Reintentar</Button>} /> : <p role="status">Comprobando sesión…</p>}
+    </div>
+  );
+}
+
+function Inicio({ acceso = false }) {
+  const { estado, user } = useAuth();
+  if (user) return <Navigate to="/home" replace />;
+  if (acceso || estado === "anonima") return <LoginPage acceso={acceso} />;
+  return <ComprobacionSesion />;
+}
+
+function RutasPrivadas() {
+  const { estado, user } = useAuth();
+  if (estado === "anonima") return <Navigate to="/" replace />;
+  return user ? <Outlet /> : <ComprobacionSesion />;
+}
+
+function Administracion() {
+  const { user } = useAuth();
+  return ["ADMIN", "CLUB_MANAGER"].includes(user.rolUsuario) ? <AdminPanelPage /> : <Navigate to="/home" replace />;
 }
 
 export default function AppRouter() {
@@ -50,29 +70,25 @@ export default function AppRouter() {
     <ErrorPagina key={pathname}>
       <Suspense fallback={<p role="status" className="mx-auto max-w-7xl px-4 pb-16 pt-24">Cargando página…</p>}>
         <Routes>
-          <Route path="/" element={<LoginPage />} />
-          <Route path="/login" element={<LoginPage acceso />} />
+          <Route path="/" element={<Inicio />} />
+          <Route path="/login" element={<Inicio acceso />} />
           <Route path="/verificar-correo" element={<VerificacionPage />} />
           <Route path="/recuperar-contrasena" element={<RecuperacionPage key="solicitar" />} />
           <Route path="/restablecer-contrasena" element={<RecuperacionPage key="restablecer" restablecer />} />
-          <Route path="/home" element={<HomePage />} />
-          <Route path="/pista" element={<PistaPage />} />
-          <Route path="/reservas" element={<ReservasPage />} />
-          <Route path="/partido/:codigo" element={<PartidoPage />} />
-          <Route path="/partidos-abiertos" element={<PartidosAbiertosPage />} />
           <Route path="/aviso-legal" element={<LegalPage documento="aviso" />} />
           <Route path="/privacidad" element={<LegalPage documento="privacidad" />} />
           <Route path="/cookies" element={<LegalPage documento="cookies" />} />
           <Route path="/condiciones-de-uso" element={<LegalPage documento="condiciones" />} />
           <Route path="/ayuda" element={<LegalPage documento="ayuda" />} />
-          <Route
-            path="/admin"
-            element={
-              <PrivateAdminRoute>
-                <AdminPanelPage />
-              </PrivateAdminRoute>
-            }
-          />
+          <Route element={<RutasPrivadas />}>
+            <Route path="/home" element={<HomePage />} />
+            <Route path="/pista" element={<PistaPage />} />
+            <Route path="/reservas" element={<ReservasPage />} />
+            <Route path="/partido/:codigo" element={<PartidoPage />} />
+            <Route path="/partidos-abiertos" element={<PartidosAbiertosPage />} />
+            <Route path="/admin" element={<Administracion />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
     </ErrorPagina>

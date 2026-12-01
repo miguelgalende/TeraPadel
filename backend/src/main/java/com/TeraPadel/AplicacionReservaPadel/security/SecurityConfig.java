@@ -9,6 +9,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -37,6 +38,7 @@ public class SecurityConfig {
         http
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .sessionManagement(sesion -> sesion.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         // Documentacion / swagger
                         .requestMatchers("/reserva-padel", "/reserva-padel-ui/**", "/v3/api-docs/**",
@@ -49,14 +51,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/usuarios/registro").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/usuarios/recuperar", "/api/usuarios/restablecer").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/usuarios/verificar-correo", "/api/usuarios/reenviar-verificacion").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/imagenes/*").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/partidos/*").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/partidos-abiertos").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/imagenes").hasAnyRole("ADMIN", "CLUB_MANAGER")
-
-                        // Lectura publica: se necesita para explorar clubs/pistas sin cuenta
-                        .requestMatchers(HttpMethod.GET, "/api/clubs/listar", "/api/clubs/*").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/pistas/**").permitAll()
 
                         // Solo administradores
                         .requestMatchers(HttpMethod.GET, "/api/usuarios/listar").hasRole("ADMIN")

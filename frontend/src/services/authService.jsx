@@ -1,4 +1,6 @@
 import { api } from "../api/api";
+import { cerrarSesion, getUser } from "./sesionStorage";
+export { getUser };
 
 const autenticacion = (ruta, datos) => api(`/usuarios/${ruta}`, {
   sinSesion: true,
@@ -11,31 +13,13 @@ export const restablecerClave = (token, contraseñaUsuario) => autenticacion("re
 export const verificarCorreo = (token) => autenticacion("verificar-correo", { token });
 export const reenviarVerificacion = (emailUsuario) => autenticacion("reenviar-verificacion", { emailUsuario });
 export const register = (datos) => autenticacion("registro", datos);
+export const consultarSesion = (signal) => api("/usuarios/sesion", { signal });
 
-export const login = async (credentials) => {
-  const data = await autenticacion("login", credentials);
-
-  localStorage.setItem("token", data.token);
-  localStorage.setItem("usuario", JSON.stringify(data.usuario));
-
-  return data;
-};
+export const login = (credentials) => autenticacion("login", credentials);
 
 /* LOGOUT */
 
-export const logout = () => {
-  localStorage.removeItem("token");
-  localStorage.removeItem("usuario");
-};
-
-export const getUser = () => {
-  try {
-    const user = localStorage.getItem("usuario");
-    return user ? JSON.parse(user) : null;
-  } catch {
-    return null;
-  }
-};
+export const logout = () => cerrarSesion();
 
 export const isAdmin = () => {
   const user = getUser();

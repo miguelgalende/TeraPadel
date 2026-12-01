@@ -21,6 +21,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -99,6 +100,14 @@ public class UsuarioController {
                 .map(this::aDto)
                 .collect(Collectors.toList());
         return ResponseEntity.ok(usuarios);
+    }
+
+    @GetMapping("/sesion")
+    public ResponseEntity<UsuarioDto> consultarSesion(Principal principal) {
+        Usuario usuario = usuarioMongoRepository.findByEmailUsuario(principal.getName())
+                .filter(cuenta -> !cuenta.correoPendiente())
+                .orElseThrow(() -> new CredencialesInvalidasException("Tu sesión ha caducado."));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(aDto(usuario));
     }
 
     private UsuarioDto aDto(Usuario usuario) {

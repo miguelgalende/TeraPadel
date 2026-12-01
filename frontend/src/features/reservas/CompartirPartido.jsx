@@ -57,7 +57,7 @@ export default function CompartirPartido({ id }) {
   return (
     <>
       <Button variant="ghost" disabled={!id} onClick={abrir}>Compartir partido</Button>
-      {abierto && <Modal title="Compartir partido" description="Quien tenga el enlace podrá consultar el club, la pista, la dirección y el horario." closeDisabled={Boolean(tarea)} onClose={() => setAbierto(false)}>
+      {abierto && <Modal title="Compartir partido" description="Quien tenga el enlace podrá consultar los detalles del partido al iniciar sesión en TeraPadel." closeDisabled={Boolean(tarea)} onClose={() => setAbierto(false)}>
         {tarea === "creando" && <p role="status" className="text-sm">Preparando el enlace…</p>}
         {error && <p role="alert" className="mb-3 text-sm text-error">{error}</p>}
         {codigo && <>
